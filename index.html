@@ -19,7 +19,7 @@
             </div>
             <div class="top-status">
                 <span class="status-dot"></span>
-                <span id="status-text">Aguardando início</span>
+                <span id="status-text">Configurando mundo</span>
             </div>
         </header>
 
@@ -28,7 +28,7 @@
                 <div class="world-toolbar">
                     <div>
                         <h2>Seu mundo</h2>
-                        <p id="world-description">Crie uma civilização e observe sua evolução.</p>
+                        <p id="world-description">Configure as regras e crie sua civilização.</p>
                     </div>
                     <div class="toolbar-actions">
                         <button id="pause-button" class="control-button" disabled>Ⅱ Pausar</button>
@@ -41,11 +41,78 @@
                     <canvas id="world-canvas"></canvas>
 
                     <div id="welcome-overlay" class="welcome-overlay">
-                        <div class="welcome-card">
+                        <div class="setup-card">
                             <div class="welcome-icon">🌱</div>
-                            <h2>Um novo mundo espera por você</h2>
-                            <p>Crie seus primeiros habitantes e observe uma civilização nascer, crescer e construir sua própria história.</p>
-                            <button id="start-button" class="primary-button">Criar civilização</button>
+                            <h2>Configure seu mundo</h2>
+                            <p class="setup-intro">
+                                Escolha as condições iniciais do experimento.
+                                Você poderá criar mundos completamente diferentes.
+                            </p>
+
+                            <div class="setup-grid">
+                                <label class="setup-field">
+                                    <span>População inicial</span>
+                                    <input id="initial-population" type="number" min="2" max="100" value="12">
+                                    <small>Quantidade de humanos no início</small>
+                                </label>
+
+                                <label class="setup-field">
+                                    <span>Limite populacional</span>
+                                    <input id="maximum-population" type="number" min="2" max="100" value="100">
+                                    <small>Máximo de habitantes permitidos</small>
+                                </label>
+
+                                <label class="setup-field">
+                                    <span>Distribuição de gênero</span>
+                                    <select id="gender-ratio">
+                                        <option value="balanced">Equilibrada (50% / 50%)</option>
+                                        <option value="moreWomen">Mais mulheres (70%)</option>
+                                        <option value="moreMen">Mais homens (70%)</option>
+                                    </select>
+                                </label>
+
+                                <label class="setup-field">
+                                    <span>Dificuldade de sobrevivência</span>
+                                    <select id="difficulty">
+                                        <option value="easy">Fácil</option>
+                                        <option value="normal" selected>Normal</option>
+                                        <option value="hard">Difícil</option>
+                                    </select>
+                                </label>
+
+                                <label class="setup-field">
+                                    <span>Taxa de reprodução</span>
+                                    <select id="reproduction">
+                                        <option value="low">Baixa</option>
+                                        <option value="normal" selected>Normal</option>
+                                        <option value="high">Alta</option>
+                                    </select>
+                                </label>
+
+                                <label class="setup-field">
+                                    <span>Quantidade de recursos</span>
+                                    <select id="resources">
+                                        <option value="scarce">Escassos</option>
+                                        <option value="normal" selected>Normais</option>
+                                        <option value="abundant">Abundantes</option>
+                                    </select>
+                                </label>
+
+                                <label class="setup-field setup-field-full">
+                                    <span>Fontes de água no mapa</span>
+                                    <select id="water-sources">
+                                        <option value="3">3 fontes</option>
+                                        <option value="5">5 fontes</option>
+                                        <option value="8" selected>8 fontes</option>
+                                        <option value="12">12 fontes</option>
+                                        <option value="16">16 fontes</option>
+                                    </select>
+                                </label>
+                            </div>
+
+                            <button id="start-button" class="primary-button setup-start">
+                                Criar mundo e iniciar
+                            </button>
                         </div>
                     </div>
 
@@ -54,7 +121,7 @@
                             <div class="welcome-icon">📜</div>
                             <h2>Fim da simulação</h2>
                             <p id="end-message">A história desta civilização chegou ao fim.</p>
-                            <button id="restart-button" class="primary-button">Criar novo mundo</button>
+                            <button id="restart-button" class="primary-button">Configurar novo mundo</button>
                         </div>
                     </div>
                 </div>
@@ -114,6 +181,8 @@
                         <div><span>Casas construídas</span><strong id="houses-stat">0</strong></div>
                         <div><span>Nascimentos</span><strong id="births-stat">0</strong></div>
                         <div><span>Falecimentos</span><strong id="deaths-stat">0</strong></div>
+                        <div><span>Mulheres</span><strong id="females-stat">0</strong></div>
+                        <div><span>Homens</span><strong id="males-stat">0</strong></div>
                         <div><span>População máxima</span><strong id="max-population-stat">0</strong></div>
                     </div>
                 </section>
@@ -130,7 +199,7 @@
 
                 <section class="panel actions-panel">
                     <button id="finish-button" class="secondary-button" disabled>Finalizar simulação</button>
-                    <button id="new-world-button" class="secondary-button">Gerar novo mundo</button>
+                    <button id="new-world-button" class="secondary-button">Configurar novo mundo</button>
                 </section>
             </aside>
         </main>

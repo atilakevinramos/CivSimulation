@@ -42,10 +42,61 @@ const elements = {
     houses: document.getElementById("houses-stat"),
     births: document.getElementById("births-stat"),
     deaths: document.getElementById("deaths-stat"),
+    females: document.getElementById("females-stat"),
+    males: document.getElementById("males-stat"),
     maxPopulation: document.getElementById("max-population-stat"),
+
+    initialPopulation: document.getElementById("initial-population"),
+    maximumPopulation: document.getElementById("maximum-population"),
+    genderRatio: document.getElementById("gender-ratio"),
+    difficulty: document.getElementById("difficulty"),
+    reproduction: document.getElementById("reproduction"),
+    resources: document.getElementById("resources"),
+    waterSources: document.getElementById("water-sources"),
 
     log: document.getElementById("event-log")
 };
+
+function readWorldSettings() {
+    const initialPopulation = Number(elements.initialPopulation.value);
+    const maximumPopulation = Number(elements.maximumPopulation.value);
+
+    if (
+        !Number.isInteger(initialPopulation) ||
+        initialPopulation < 2 ||
+        initialPopulation > 100
+    ) {
+        alert("A população inicial precisa ser um número entre 2 e 100.");
+        elements.initialPopulation.focus();
+        return null;
+    }
+
+    if (
+        !Number.isInteger(maximumPopulation) ||
+        maximumPopulation < 2 ||
+        maximumPopulation > 100
+    ) {
+        alert("O limite populacional precisa ser um número entre 2 e 100.");
+        elements.maximumPopulation.focus();
+        return null;
+    }
+
+    if (maximumPopulation < initialPopulation) {
+        alert("O limite máximo não pode ser menor que a população inicial.");
+        elements.maximumPopulation.focus();
+        return null;
+    }
+
+    return {
+        initialPopulation,
+        maximumPopulation,
+        genderRatio: elements.genderRatio.value,
+        difficulty: elements.difficulty.value,
+        reproduction: elements.reproduction.value,
+        resources: elements.resources.value,
+        waterSources: Number(elements.waterSources.value)
+    };
+}
 
 function resizeCanvas() {
     const rect = canvas.getBoundingClientRect();
@@ -139,6 +190,7 @@ function drawWater(layout) {
 
         ctx.fillStyle = CONFIG.graphics.waterColor;
         ctx.beginPath();
+
         ctx.ellipse(
             x,
             y,
@@ -148,10 +200,12 @@ function drawWater(layout) {
             0,
             Math.PI * 2
         );
+
         ctx.fill();
 
         ctx.fillStyle = "#8bc5d0";
         ctx.beginPath();
+
         ctx.ellipse(
             x - radius * 0.25,
             y - radius * 0.18,
@@ -161,6 +215,7 @@ function drawWater(layout) {
             0,
             Math.PI * 2
         );
+
         ctx.fill();
     }
 }
@@ -190,6 +245,7 @@ function drawResources(layout) {
 
         ctx.fillStyle = "#5f9553";
         ctx.beginPath();
+
         ctx.arc(
             x - tileSize * 0.10,
             y - tileSize * 0.18,
@@ -197,6 +253,7 @@ function drawResources(layout) {
             0,
             Math.PI * 2
         );
+
         ctx.fill();
     }
 
@@ -213,6 +270,7 @@ function drawResources(layout) {
 
         ctx.fillStyle = "#b9d66c";
         ctx.beginPath();
+
         ctx.arc(
             x + tileSize * 0.07,
             y - tileSize * 0.04,
@@ -220,6 +278,7 @@ function drawResources(layout) {
             0,
             Math.PI * 2
         );
+
         ctx.fill();
     }
 
@@ -232,19 +291,23 @@ function drawResources(layout) {
 
         ctx.fillStyle = CONFIG.graphics.stoneColor;
         ctx.beginPath();
+
         ctx.moveTo(x - size, y + size * 0.45);
         ctx.lineTo(x - size * 0.65, y - size * 0.55);
         ctx.lineTo(x + size * 0.15, y - size);
         ctx.lineTo(x + size, y - size * 0.15);
         ctx.lineTo(x + size * 0.75, y + size * 0.65);
+
         ctx.closePath();
         ctx.fill();
 
         ctx.fillStyle = "#d0d2d2";
         ctx.beginPath();
+
         ctx.moveTo(x - size * 0.45, y - size * 0.25);
         ctx.lineTo(x + size * 0.15, y - size * 0.75);
         ctx.lineTo(x + size * 0.48, y - size * 0.20);
+
         ctx.closePath();
         ctx.fill();
     }
@@ -256,7 +319,9 @@ function drawHouses(layout) {
     for (const house of simulation.houses) {
         const x = offsetX + house.x * tileSize;
         const y = offsetY + house.y * tileSize;
-        const size = tileSize * 0.7;
+
+        // Aumentado em 25% em relação ao tamanho anterior.
+        const size = tileSize * 0.875;
 
         ctx.fillStyle = "#76543b";
 
@@ -269,9 +334,11 @@ function drawHouses(layout) {
 
         ctx.fillStyle = CONFIG.graphics.houseColor;
         ctx.beginPath();
+
         ctx.moveTo(x - size * 0.48, y);
         ctx.lineTo(x, y - size * 0.55);
         ctx.lineTo(x + size * 0.48, y);
+
         ctx.closePath();
         ctx.fill();
 
@@ -346,8 +413,8 @@ function drawInhabitants(layout) {
         ctx.fill();
 
         ctx.fillStyle = "#403a32";
-
         ctx.beginPath();
+
         ctx.arc(
             x - radius * 0.35,
             y + radius * 1.25,
@@ -355,6 +422,7 @@ function drawInhabitants(layout) {
             0,
             Math.PI * 2
         );
+
         ctx.arc(
             x + radius * 0.35,
             y + radius * 1.25,
@@ -362,6 +430,7 @@ function drawInhabitants(layout) {
             0,
             Math.PI * 2
         );
+
         ctx.fill();
 
         if (tileSize >= 13) {
@@ -390,6 +459,8 @@ function updateInterface() {
     elements.houses.textContent = stats.houses;
     elements.births.textContent = stats.births;
     elements.deaths.textContent = stats.deaths;
+    elements.females.textContent = stats.females;
+    elements.males.textContent = stats.males;
     elements.maxPopulation.textContent = stats.maximumPopulation;
 
     elements.coordinates.textContent =
@@ -426,29 +497,40 @@ function renderEvents() {
 }
 
 function startSimulation() {
-    if (simulation.finished) return;
+    if (running) return;
 
-    simulation.running = true;
+    const settings = readWorldSettings();
+
+    if (!settings) return;
+
+    simulation.reset(settings);
+
     running = true;
     paused = false;
+    speedIndex = 0;
+
+    simulation.running = true;
 
     timeAccumulator = 0;
     lastUpdate = performance.now();
+    lastEventCount = -1;
 
     elements.welcome.classList.add("hidden");
     elements.ended.classList.add("hidden");
 
-    elements.start.disabled = true;
     elements.pause.disabled = false;
     elements.speed.disabled = false;
     elements.finish.disabled = false;
 
     elements.pause.textContent = "Ⅱ Pausar";
+    elements.speed.textContent = "1x Velocidade";
+
     elements.status.textContent = "Simulação em andamento";
     elements.description.textContent = "Sua civilização está vivendo e evoluindo.";
 
     document.querySelector(".status-dot").classList.add("running");
 
+    updateInterface();
     drawWorld();
 }
 
@@ -461,6 +543,7 @@ function pauseSimulation() {
     timeAccumulator = 0;
 
     elements.pause.textContent = paused ? "▶ Continuar" : "Ⅱ Pausar";
+
     elements.status.textContent = paused
         ? "Simulação pausada"
         : "Simulação em andamento";
@@ -480,6 +563,7 @@ function finishSimulation() {
     if (!running) return;
 
     simulation.finish("A simulação foi finalizada pelo observador.");
+
     running = false;
     paused = false;
     timeAccumulator = 0;
@@ -517,7 +601,6 @@ function createNewWorld() {
     elements.welcome.classList.remove("hidden");
     elements.ended.classList.add("hidden");
 
-    elements.start.disabled = false;
     elements.pause.disabled = true;
     elements.speed.disabled = true;
     elements.finish.disabled = true;
@@ -525,9 +608,9 @@ function createNewWorld() {
     elements.pause.textContent = "Ⅱ Pausar";
     elements.speed.textContent = "1x Velocidade";
 
-    elements.status.textContent = "Aguardando início";
+    elements.status.textContent = "Configurando mundo";
     elements.description.textContent =
-        "Crie uma civilização e observe sua evolução.";
+        "Configure as regras e crie sua civilização.";
 
     document.querySelector(".status-dot").classList.remove("running");
 

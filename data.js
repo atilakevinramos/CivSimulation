@@ -4,12 +4,13 @@ export const CONFIG = {
         width: 60,
         height: 40,
         initialPopulation: 12,
-        initialFood: 35,
-        initialWood: 20,
+        maximumPopulation: 100,
+        initialFood: 60,
+        initialWood: 30,
         initialTrees: 190,
-        initialBushes: 75,
+        initialBushes: 100,
         initialStones: 100,
-        initialWaterSources: 5
+        initialWaterSources: 8
     },
 
     simulation: {
@@ -17,22 +18,23 @@ export const CONFIG = {
         yearLength: 30,
         startingAge: 18,
         maximumAge: 85,
-        birthChance: 0.025,
+        birthChance: 0.35,
         startingFoodPerPerson: 1
     },
 
     inhabitants: {
-        hungerRate: 1.5,
-        thirstRate: 2,
-        energyLoss: 1,
-        energyRecovery: 5,
-        foodValue: 45,
-        waterValue: 75,
+        hungerRate: 0.45,
+        thirstRate: 0.45,
+        energyLoss: 0.25,
+        energyRecovery: 8,
+        foodValue: 65,
+        waterValue: 85,
         woodPerTree: 3,
         foodPerBush: 3,
         stonePerRock: 3,
-        houseCost: 20,
-        housePopulation: 4
+        houseCost: 15,
+        housePopulation: 4,
+        movementSpeed: 0.22
     },
 
     graphics: {

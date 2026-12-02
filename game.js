@@ -13,8 +13,9 @@ let speedIndex = 0;
 let lastUpdate = 0;
 let lastStatsUpdate = 0;
 let lastEventCount = -1;
+let timeAccumulator = 0;
 
-const speeds = [1, 2, 4, 8];
+const speeds = [1, 2, 4, 8, 16, 32, 64];
 
 const elements = {
     start: document.getElementById("start-button"),
@@ -228,10 +229,8 @@ function drawInhabitants(layout) {
         const x = offsetX + person.x * tileSize;
         const y = offsetY + person.y * tileSize;
 
-        // Personagens maiores e mais fáceis de visualizar.
         const radius = Math.max(4, tileSize * 0.32);
 
-        // Sombra no chão.
         ctx.fillStyle = "#00000055";
         ctx.beginPath();
 
@@ -247,7 +246,6 @@ function drawInhabitants(layout) {
 
         ctx.fill();
 
-        // Cabeça.
         ctx.fillStyle = "#e4c29a";
         ctx.beginPath();
 
@@ -261,7 +259,6 @@ function drawInhabitants(layout) {
 
         ctx.fill();
 
-        // Corpo com cores de acordo com a personalidade.
         ctx.fillStyle = person.personality === "Explorador"
             ? "#e6bd5d"
             : person.personality === "Cooperativo"
@@ -284,7 +281,6 @@ function drawInhabitants(layout) {
 
         ctx.fill();
 
-        // Pequenos pés.
         ctx.fillStyle = "#403a32";
 
         ctx.beginPath();
@@ -304,7 +300,6 @@ function drawInhabitants(layout) {
         );
         ctx.fill();
 
-        // Nome acima do personagem.
         if (tileSize >= 13) {
             ctx.fillStyle = "#ffffff";
             ctx.font = `bold ${Math.max(9, tileSize * 0.38)}px Arial`;
@@ -372,6 +367,9 @@ function startSimulation() {
     running = true;
     paused = false;
 
+    timeAccumulator = 0;
+    lastUpdate = performance.now();
+
     elements.welcome.classList.add("hidden");
     elements.ended.classList.add("hidden");
 
@@ -386,7 +384,7 @@ function startSimulation() {
 
     document.querySelector(".status-dot").classList.add("running");
 
-    lastUpdate = performance.now();
+    drawWorld();
 }
 
 function pauseSimulation() {
@@ -395,16 +393,21 @@ function pauseSimulation() {
     paused = !paused;
     simulation.running = !paused;
 
+    timeAccumulator = 0;
+
     elements.pause.textContent = paused ? "▶ Continuar" : "Ⅱ Pausar";
     elements.status.textContent = paused
         ? "Simulação pausada"
         : "Simulação em andamento";
 
     document.querySelector(".status-dot").classList.toggle("running", !paused);
+
+    drawWorld();
 }
 
 function changeSpeed() {
     speedIndex = (speedIndex + 1) % speeds.length;
+
     elements.speed.textContent = `${speeds[speedIndex]}x Velocidade`;
 }
 
@@ -414,6 +417,7 @@ function finishSimulation() {
     simulation.finish("A simulação foi finalizada pelo observador.");
     running = false;
     paused = false;
+    timeAccumulator = 0;
 
     showEndScreen();
 }
@@ -443,6 +447,7 @@ function createNewWorld() {
     running = false;
     paused = false;
     speedIndex = 0;
+    timeAccumulator = 0;
 
     elements.welcome.classList.remove("hidden");
     elements.ended.classList.add("hidden");
@@ -493,27 +498,51 @@ function updateFullscreenButton() {
 }
 
 function gameLoop(timestamp) {
+    let worldChanged = false;
+
     if (running && !paused && !simulation.finished) {
-        const duration =
-            CONFIG.simulation.tickDuration / speeds[speedIndex];
+        const elapsed = Math.min(timestamp - lastUpdate, 250);
+        lastUpdate = timestamp;
 
-        if (timestamp - lastUpdate >= duration) {
+        const speed = speeds[speedIndex];
+
+        timeAccumulator += elapsed * speed;
+
+        const tickDuration = CONFIG.simulation.tickDuration;
+
+        let steps = 0;
+        const maximumStepsPerFrame = 100;
+
+        while (
+            timeAccumulator >= tickDuration &&
+            steps < maximumStepsPerFrame &&
+            !simulation.finished
+        ) {
             simulation.update();
-            lastUpdate = timestamp;
 
-            if (timestamp - lastStatsUpdate > 300) {
-                updateInterface();
-                lastStatsUpdate = timestamp;
-            }
+            timeAccumulator -= tickDuration;
+            steps++;
+            worldChanged = true;
+        }
 
-            if (simulation.finished) {
-                running = false;
-                showEndScreen();
-            }
+        if (steps > 0 && timestamp - lastStatsUpdate > 300) {
+            updateInterface();
+            lastStatsUpdate = timestamp;
+        }
+
+        if (simulation.finished) {
+            running = false;
+            showEndScreen();
+            worldChanged = false;
         }
     }
 
-    drawWorld();
+    // Só redesenha o mapa quando algo realmente mudou.
+    // Isso evita gastar processamento enquanto o jogo está parado.
+    if (worldChanged) {
+        drawWorld();
+    }
+
     requestAnimationFrame(gameLoop);
 }
 
@@ -528,7 +557,6 @@ elements.fullscreen.addEventListener("click", toggleFullscreen);
 document.addEventListener("fullscreenchange", updateFullscreenButton);
 window.addEventListener("resize", resizeCanvas);
 
-// Observa mudanças no tamanho da área do mapa.
 if ("ResizeObserver" in window) {
     const resizeObserver = new ResizeObserver(() => {
         resizeCanvas();

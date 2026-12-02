@@ -140,8 +140,15 @@ export class Simulation {
     }
 
     updateNeeds(person) {
-        person.hunger = Math.min(100, person.hunger + CONFIG.inhabitants.hungerRate);
-        person.energy = Math.max(0, person.energy - CONFIG.inhabitants.energyLoss);
+        person.hunger = Math.min(
+            100,
+            person.hunger + CONFIG.inhabitants.hungerRate
+        );
+
+        person.energy = Math.max(
+            0,
+            person.energy - CONFIG.inhabitants.energyLoss
+        );
 
         if (person.hunger >= 95) {
             person.health -= 1.8;
@@ -178,14 +185,25 @@ export class Simulation {
                 return;
             }
 
-            this.findResource(person, this.bushes, "food", "Procurando alimentos");
+            this.findResource(
+                person,
+                this.bushes,
+                "food",
+                "Procurando alimentos"
+            );
+
             return;
         }
 
         if (person.energy <= 25) {
             person.action = "Descansando";
             person.actionTimer = 3;
-            person.energy = Math.min(100, person.energy + CONFIG.inhabitants.energyRecovery * 3);
+
+            person.energy = Math.min(
+                100,
+                person.energy + CONFIG.inhabitants.energyRecovery * 3
+            );
+
             return;
         }
 
@@ -194,18 +212,38 @@ export class Simulation {
             return;
         }
 
-        if (this.wood < 45 && person.personality !== "Explorador") {
-            this.findResource(person, this.trees, "wood", "Coletando madeira");
+        if (
+            this.wood < 45 &&
+            person.personality !== "Explorador"
+        ) {
+            this.findResource(
+                person,
+                this.trees,
+                "wood",
+                "Coletando madeira"
+            );
+
             return;
         }
 
         if (this.food < 35) {
-            this.findResource(person, this.bushes, "food", "Coletando alimentos");
+            this.findResource(
+                person,
+                this.bushes,
+                "food",
+                "Coletando alimentos"
+            );
+
             return;
         }
 
         if (Math.random() < 0.25) {
-            this.findResource(person, this.trees, "wood", "Coletando madeira");
+            this.findResource(
+                person,
+                this.trees,
+                "wood",
+                "Coletando madeira"
+            );
         } else {
             person.action = "Explorando";
             person.targetX = random(1, this.width - 1);
@@ -218,16 +256,39 @@ export class Simulation {
         if (person.inventory.food <= 0) return;
 
         person.inventory.food--;
-        person.hunger = Math.max(0, person.hunger - CONFIG.inhabitants.foodValue);
+
+        person.hunger = Math.max(
+            0,
+            person.hunger - CONFIG.inhabitants.foodValue
+        );
+
         person.health = Math.min(100, person.health + 2);
         person.action = "Comendo";
         person.actionTimer = 1;
     }
 
     findResource(person, resources, type, action) {
-        const available = resources.filter(resource => resource.alive && resource.amount > 0);
+        // Procura o recurso mais próximo sem criar listas temporárias
+        // e sem ordenar todos os recursos.
+        let nearestResource = null;
+        let nearestDistanceSquared = Infinity;
 
-        if (available.length === 0) {
+        for (const resource of resources) {
+            if (!resource.alive || resource.amount <= 0) {
+                continue;
+            }
+
+            const dx = person.x - resource.x;
+            const dy = person.y - resource.y;
+            const distanceSquared = dx * dx + dy * dy;
+
+            if (distanceSquared < nearestDistanceSquared) {
+                nearestDistanceSquared = distanceSquared;
+                nearestResource = resource;
+            }
+        }
+
+        if (!nearestResource) {
             person.action = "Explorando";
             person.targetX = random(1, this.width - 1);
             person.targetY = random(1, this.height - 1);
@@ -235,16 +296,14 @@ export class Simulation {
             return;
         }
 
-        available.sort((a, b) => distance(person, a) - distance(person, b));
-
-        const target = available[0];
+        const target = nearestResource;
 
         person.targetX = target.x;
         person.targetY = target.y;
         person.action = action;
         person.actionTimer = 0;
 
-        if (distance(person, target) < 0.8) {
+        if (nearestDistanceSquared < 0.64) {
             if (type === "food") {
                 const amount = Math.min(
                     CONFIG.inhabitants.foodPerBush,
@@ -254,7 +313,9 @@ export class Simulation {
                 target.amount -= amount;
                 person.inventory.food += amount;
 
-                if (target.amount <= 0) target.alive = false;
+                if (target.amount <= 0) {
+                    target.alive = false;
+                }
 
                 this.addEvent(`🫐 ${person.name} encontrou alimentos.`);
             }
@@ -268,7 +329,9 @@ export class Simulation {
                 target.amount -= amount;
                 person.inventory.wood += amount;
 
-                if (target.amount <= 0) target.alive = false;
+                if (target.amount <= 0) {
+                    target.alive = false;
+                }
 
                 this.addEvent(`🪵 ${person.name} coletou madeira.`);
             }
@@ -280,17 +343,27 @@ export class Simulation {
     movePerson(person) {
         const dx = person.targetX - person.x;
         const dy = person.targetY - person.y;
+
         const distanceToTarget = Math.hypot(dx, dy);
 
         if (distanceToTarget < 0.08) return;
 
-        const speed = person.personality === "Explorador" ? 0.10 : 0.075;
+        const speed = person.personality === "Explorador"
+            ? 0.10
+            : 0.075;
 
         person.x += (dx / distanceToTarget) * speed;
         person.y += (dy / distanceToTarget) * speed;
 
-        person.x = Math.max(0.5, Math.min(this.width - 0.5, person.x));
-        person.y = Math.max(0.5, Math.min(this.height - 0.5, person.y));
+        person.x = Math.max(
+            0.5,
+            Math.min(this.width - 0.5, person.x)
+        );
+
+        person.y = Math.max(
+            0.5,
+            Math.min(this.height - 0.5, person.y)
+        );
     }
 
     depositResources(person) {
@@ -299,6 +372,7 @@ export class Simulation {
 
         person.inventory.wood = 0;
         person.inventory.food = 0;
+
         person.action = "Armazenando recursos";
         person.actionTimer = 2;
     }
@@ -338,7 +412,10 @@ export class Simulation {
             if (person.age >= CONFIG.simulation.maximumAge) {
                 person.alive = false;
                 this.totalDeaths++;
-                this.addEvent(`🕯️ ${person.name} faleceu aos ${Math.floor(person.age)} anos.`);
+
+                this.addEvent(
+                    `🕯️ ${person.name} faleceu aos ${Math.floor(person.age)} anos.`
+                );
             }
         }
 
@@ -346,7 +423,9 @@ export class Simulation {
         this.tryBirths();
 
         if (this.year % 5 === 0) {
-            this.addEvent(`📅 A civilização chegou ao ano ${this.year}.`);
+            this.addEvent(
+                `📅 A civilização chegou ao ano ${this.year}.`
+            );
         }
     }
 
@@ -379,7 +458,9 @@ export class Simulation {
 
     tryBirths() {
         const adults = this.population.filter(person =>
-            person.alive && person.age >= 18 && person.age <= 45
+            person.alive &&
+            person.age >= 18 &&
+            person.age <= 45
         );
 
         if (adults.length < 2 || this.food < 20) return;
@@ -387,7 +468,9 @@ export class Simulation {
         const chance = CONFIG.simulation.birthChance;
 
         if (Math.random() < chance) {
-            const parent = adults[Math.floor(Math.random() * adults.length)];
+            const parent = adults[
+                Math.floor(Math.random() * adults.length)
+            ];
 
             const child = this.createPerson(
                 parent.x + random(-1, 1),
@@ -409,14 +492,21 @@ export class Simulation {
     checkPopulation() {
         const living = this.population.length;
 
-        this.maximumPopulation = Math.max(this.maximumPopulation, living);
+        this.maximumPopulation = Math.max(
+            this.maximumPopulation,
+            living
+        );
 
         if (living === 0) {
-            this.finish("Todos os habitantes morreram. A civilização chegou ao fim.");
+            this.finish(
+                "Todos os habitantes morreram. A civilização chegou ao fim."
+            );
         }
 
         if (this.year >= 500) {
-            this.finish("A simulação atingiu o limite de 500 anos.");
+            this.finish(
+                "A simulação atingiu o limite de 500 anos."
+            );
         }
     }
 

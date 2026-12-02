@@ -23,11 +23,14 @@ export class Simulation {
         this.population = [];
         this.trees = [];
         this.bushes = [];
+        this.stones = [];
+        this.waterSources = [];
         this.houses = [];
         this.events = [];
 
         this.food = CONFIG.world.initialFood;
         this.wood = CONFIG.world.initialWood;
+        this.stone = 0;
 
         this.totalBirths = 0;
         this.totalDeaths = 0;
@@ -43,6 +46,7 @@ export class Simulation {
 
         this.addEvent("🌱 Uma nova civilização surgiu neste mundo.");
         this.addEvent(`👥 ${this.population.length} habitantes começaram uma nova vida.`);
+        this.addEvent(`💧 Existem ${this.waterSources.length} fontes de água neste mundo.`);
     }
 
     generateResources() {
@@ -61,6 +65,23 @@ export class Simulation {
                 y: random(1, this.height - 1),
                 amount: Math.floor(random(1, 4)),
                 alive: true
+            });
+        }
+
+        for (let i = 0; i < CONFIG.world.initialStones; i++) {
+            this.stones.push({
+                x: random(1, this.width - 1),
+                y: random(1, this.height - 1),
+                amount: Math.floor(random(2, 6)),
+                alive: true
+            });
+        }
+
+        for (let i = 0; i < CONFIG.world.initialWaterSources; i++) {
+            this.waterSources.push({
+                x: random(4, this.width - 4),
+                y: random(4, this.height - 4),
+                radius: random(1.2, 2.2)
             });
         }
     }
@@ -87,6 +108,7 @@ export class Simulation {
             targetX: x,
             targetY: y,
             hunger: random(0, 15),
+            thirst: random(0, 25),
             energy: random(65, 100),
             health: 100,
             age: parent ? 0 : random(18, 35),
@@ -95,7 +117,8 @@ export class Simulation {
             ],
             inventory: {
                 food: 0,
-                wood: 0
+                wood: 0,
+                stone: 0
             },
             action: "Explorando",
             actionTimer: 0,
@@ -130,6 +153,8 @@ export class Simulation {
             if (!person.alive) continue;
 
             this.updateNeeds(person);
+            if (!person.alive) continue;
+
             this.makeDecision(person);
             this.movePerson(person);
         }
@@ -145,6 +170,11 @@ export class Simulation {
             person.hunger + CONFIG.inhabitants.hungerRate
         );
 
+        person.thirst = Math.min(
+            100,
+            person.thirst + CONFIG.inhabitants.thirstRate
+        );
+
         person.energy = Math.max(
             0,
             person.energy - CONFIG.inhabitants.energyLoss
@@ -154,6 +184,10 @@ export class Simulation {
             person.health -= 1.8;
         }
 
+        if (person.thirst >= 95) {
+            person.health -= 2.5;
+        }
+
         if (person.energy <= 0) {
             person.health -= 0.8;
         }
@@ -161,7 +195,18 @@ export class Simulation {
         if (person.health <= 0) {
             person.alive = false;
             this.totalDeaths++;
-            this.addEvent(`💀 ${person.name} faleceu.`);
+
+            let cause = "problemas de saúde";
+
+            if (person.thirst >= 95) {
+                cause = "desidratação";
+            } else if (person.hunger >= 95) {
+                cause = "fome";
+            } else if (person.energy <= 0) {
+                cause = "exaustão";
+            }
+
+            this.addEvent(`💀 ${person.name} faleceu por ${cause}.`);
         }
     }
 
@@ -171,6 +216,13 @@ export class Simulation {
             return;
         }
 
+        // 1. A sede é uma prioridade quando está alta.
+        if (person.thirst >= 55) {
+            this.findWater(person);
+            return;
+        }
+
+        // 2. Procurar comida quando estiver com fome.
         if (person.hunger >= 55) {
             if (person.inventory.food > 0) {
                 this.eat(person);
@@ -195,6 +247,7 @@ export class Simulation {
             return;
         }
 
+        // 3. Descansar quando estiver cansado.
         if (person.energy <= 25) {
             person.action = "Descansando";
             person.actionTimer = 3;
@@ -207,11 +260,17 @@ export class Simulation {
             return;
         }
 
-        if (person.inventory.wood >= 3) {
+        // 4. Guardar recursos coletados.
+        if (
+            person.inventory.wood >= 3 ||
+            person.inventory.stone >= 3 ||
+            person.inventory.food >= 3
+        ) {
             this.depositResources(person);
             return;
         }
 
+        // 5. Buscar madeira para a comunidade.
         if (
             this.wood < 45 &&
             person.personality !== "Explorador"
@@ -226,6 +285,19 @@ export class Simulation {
             return;
         }
 
+        // 6. Buscar pedras para formar um estoque.
+        if (this.stone < 30) {
+            this.findResource(
+                person,
+                this.stones,
+                "stone",
+                "Coletando pedras"
+            );
+
+            return;
+        }
+
+        // 7. Repor alimentos quando o estoque estiver baixo.
         if (this.food < 35) {
             this.findResource(
                 person,
@@ -237,18 +309,76 @@ export class Simulation {
             return;
         }
 
-        if (Math.random() < 0.25) {
+        // 8. Explorar ou realizar uma atividade.
+        const choice = Math.random();
+
+        if (choice < 0.30) {
             this.findResource(
                 person,
                 this.trees,
                 "wood",
                 "Coletando madeira"
             );
+        } else if (choice < 0.55) {
+            this.findResource(
+                person,
+                this.stones,
+                "stone",
+                "Coletando pedras"
+            );
+        } else if (choice < 0.75) {
+            this.findResource(
+                person,
+                this.bushes,
+                "food",
+                "Coletando alimentos"
+            );
         } else {
             person.action = "Explorando";
             person.targetX = random(1, this.width - 1);
             person.targetY = random(1, this.height - 1);
             person.actionTimer = 2;
+        }
+    }
+
+    findWater(person) {
+        let nearestSource = null;
+        let nearestDistanceSquared = Infinity;
+
+        for (const source of this.waterSources) {
+            const dx = person.x - source.x;
+            const dy = person.y - source.y;
+            const distanceSquared = dx * dx + dy * dy;
+
+            if (distanceSquared < nearestDistanceSquared) {
+                nearestDistanceSquared = distanceSquared;
+                nearestSource = source;
+            }
+        }
+
+        if (!nearestSource) {
+            person.action = "Procurando água";
+            person.targetX = random(1, this.width - 1);
+            person.targetY = random(1, this.height - 1);
+            person.actionTimer = 2;
+            return;
+        }
+
+        person.targetX = nearestSource.x;
+        person.targetY = nearestSource.y;
+        person.action = "Indo beber água";
+
+        if (nearestDistanceSquared < 0.64) {
+            person.thirst = Math.max(
+                0,
+                person.thirst - CONFIG.inhabitants.waterValue
+            );
+
+            person.health = Math.min(100, person.health + 1);
+            person.action = "Bebendo água";
+            person.actionTimer = 3;
+
+            this.addEvent(`💧 ${person.name} bebeu água.`);
         }
     }
 
@@ -268,8 +398,6 @@ export class Simulation {
     }
 
     findResource(person, resources, type, action) {
-        // Procura o recurso mais próximo sem criar listas temporárias
-        // e sem ordenar todos os recursos.
         let nearestResource = null;
         let nearestDistanceSquared = Infinity;
 
@@ -296,10 +424,8 @@ export class Simulation {
             return;
         }
 
-        const target = nearestResource;
-
-        person.targetX = target.x;
-        person.targetY = target.y;
+        person.targetX = nearestResource.x;
+        person.targetY = nearestResource.y;
         person.action = action;
         person.actionTimer = 0;
 
@@ -307,14 +433,14 @@ export class Simulation {
             if (type === "food") {
                 const amount = Math.min(
                     CONFIG.inhabitants.foodPerBush,
-                    target.amount
+                    nearestResource.amount
                 );
 
-                target.amount -= amount;
+                nearestResource.amount -= amount;
                 person.inventory.food += amount;
 
-                if (target.amount <= 0) {
-                    target.alive = false;
+                if (nearestResource.amount <= 0) {
+                    nearestResource.alive = false;
                 }
 
                 this.addEvent(`🫐 ${person.name} encontrou alimentos.`);
@@ -323,17 +449,33 @@ export class Simulation {
             if (type === "wood") {
                 const amount = Math.min(
                     CONFIG.inhabitants.woodPerTree,
-                    target.amount
+                    nearestResource.amount
                 );
 
-                target.amount -= amount;
+                nearestResource.amount -= amount;
                 person.inventory.wood += amount;
 
-                if (target.amount <= 0) {
-                    target.alive = false;
+                if (nearestResource.amount <= 0) {
+                    nearestResource.alive = false;
                 }
 
                 this.addEvent(`🪵 ${person.name} coletou madeira.`);
+            }
+
+            if (type === "stone") {
+                const amount = Math.min(
+                    CONFIG.inhabitants.stonePerRock,
+                    nearestResource.amount
+                );
+
+                nearestResource.amount -= amount;
+                person.inventory.stone += amount;
+
+                if (nearestResource.amount <= 0) {
+                    nearestResource.alive = false;
+                }
+
+                this.addEvent(`🪨 ${person.name} coletou pedras.`);
             }
 
             person.actionTimer = 2;
@@ -369,16 +511,18 @@ export class Simulation {
     depositResources(person) {
         this.wood += person.inventory.wood;
         this.food += person.inventory.food;
+        this.stone += person.inventory.stone;
 
         person.inventory.wood = 0;
         person.inventory.food = 0;
+        person.inventory.stone = 0;
 
         person.action = "Armazenando recursos";
         person.actionTimer = 2;
     }
 
     tryBuildHouse() {
-        const living = this.population.filter(person => person.alive);
+        const living = this.population.length;
 
         const capacity = Math.max(
             1,
@@ -386,7 +530,7 @@ export class Simulation {
         );
 
         if (
-            living.length > capacity &&
+            living > capacity &&
             this.wood >= CONFIG.inhabitants.houseCost
         ) {
             this.wood -= CONFIG.inhabitants.houseCost;
@@ -432,6 +576,7 @@ export class Simulation {
     regrowResources() {
         const treeCount = this.trees.filter(tree => tree.alive).length;
         const bushCount = this.bushes.filter(bush => bush.alive).length;
+        const stoneCount = this.stones.filter(stone => stone.alive).length;
 
         if (treeCount < CONFIG.world.initialTrees * 0.75) {
             for (let i = 0; i < 3; i++) {
@@ -447,6 +592,17 @@ export class Simulation {
         if (bushCount < CONFIG.world.initialBushes * 0.75) {
             for (let i = 0; i < 4; i++) {
                 this.bushes.push({
+                    x: random(1, this.width - 1),
+                    y: random(1, this.height - 1),
+                    amount: 3,
+                    alive: true
+                });
+            }
+        }
+
+        if (stoneCount < CONFIG.world.initialStones * 0.75) {
+            for (let i = 0; i < 2; i++) {
+                this.stones.push({
                     x: random(1, this.width - 1),
                     y: random(1, this.height - 1),
                     amount: 3,
@@ -522,6 +678,7 @@ export class Simulation {
             year: this.year,
             food: Math.floor(this.food),
             wood: Math.floor(this.wood),
+            stone: Math.floor(this.stone),
             houses: this.houses.length,
             births: this.totalBirths,
             deaths: this.totalDeaths,

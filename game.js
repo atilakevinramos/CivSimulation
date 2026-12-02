@@ -38,6 +38,7 @@ const elements = {
     year: document.getElementById("year-stat"),
     food: document.getElementById("food-stat"),
     wood: document.getElementById("wood-stat"),
+    stone: document.getElementById("stone-stat"),
     houses: document.getElementById("houses-stat"),
     births: document.getElementById("births-stat"),
     deaths: document.getElementById("deaths-stat"),
@@ -91,6 +92,7 @@ function drawWorld() {
     const layout = getMapLayout();
 
     drawTerrain(layout);
+    drawWater(layout);
     drawResources(layout);
     drawHouses(layout);
     drawInhabitants(layout);
@@ -124,6 +126,42 @@ function drawTerrain(layout) {
                 );
             }
         }
+    }
+}
+
+function drawWater(layout) {
+    const { tileSize, offsetX, offsetY } = layout;
+
+    for (const source of simulation.waterSources) {
+        const x = offsetX + source.x * tileSize;
+        const y = offsetY + source.y * tileSize;
+        const radius = source.radius * tileSize;
+
+        ctx.fillStyle = CONFIG.graphics.waterColor;
+        ctx.beginPath();
+        ctx.ellipse(
+            x,
+            y,
+            radius * 1.25,
+            radius * 0.85,
+            -0.2,
+            0,
+            Math.PI * 2
+        );
+        ctx.fill();
+
+        ctx.fillStyle = "#8bc5d0";
+        ctx.beginPath();
+        ctx.ellipse(
+            x - radius * 0.25,
+            y - radius * 0.18,
+            radius * 0.35,
+            radius * 0.12,
+            -0.2,
+            0,
+            Math.PI * 2
+        );
+        ctx.fill();
     }
 }
 
@@ -182,6 +220,32 @@ function drawResources(layout) {
             0,
             Math.PI * 2
         );
+        ctx.fill();
+    }
+
+    for (const stone of simulation.stones) {
+        if (!stone.alive) continue;
+
+        const x = offsetX + stone.x * tileSize;
+        const y = offsetY + stone.y * tileSize;
+        const size = tileSize * 0.22;
+
+        ctx.fillStyle = CONFIG.graphics.stoneColor;
+        ctx.beginPath();
+        ctx.moveTo(x - size, y + size * 0.45);
+        ctx.lineTo(x - size * 0.65, y - size * 0.55);
+        ctx.lineTo(x + size * 0.15, y - size);
+        ctx.lineTo(x + size, y - size * 0.15);
+        ctx.lineTo(x + size * 0.75, y + size * 0.65);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#d0d2d2";
+        ctx.beginPath();
+        ctx.moveTo(x - size * 0.45, y - size * 0.25);
+        ctx.lineTo(x + size * 0.15, y - size * 0.75);
+        ctx.lineTo(x + size * 0.48, y - size * 0.20);
+        ctx.closePath();
         ctx.fill();
     }
 }
@@ -322,6 +386,7 @@ function updateInterface() {
     elements.year.textContent = stats.year;
     elements.food.textContent = stats.food;
     elements.wood.textContent = stats.wood;
+    elements.stone.textContent = stats.stone;
     elements.houses.textContent = stats.houses;
     elements.births.textContent = stats.births;
     elements.deaths.textContent = stats.deaths;
@@ -537,8 +602,6 @@ function gameLoop(timestamp) {
         }
     }
 
-    // Só redesenha o mapa quando algo realmente mudou.
-    // Isso evita gastar processamento enquanto o jogo está parado.
     if (worldChanged) {
         drawWorld();
     }

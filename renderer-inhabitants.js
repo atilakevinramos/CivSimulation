@@ -64,24 +64,28 @@ function getAnimationPhase(person) {
 }
 
 function drawCharacter(ctx, image, x, y, size, person, isMoving) {
-    if (!image) return false;
+    if (!image || !image.naturalWidth || !image.naturalHeight) {
+        return false;
+    }
 
     const frameHeight = image.naturalHeight;
-    const frameWidth = frameHeight;
 
-    if (!frameWidth || !frameHeight) return false;
+    // Os arquivos de caminhada têm 6 quadros.
+    // Os arquivos de repouso têm 3 quadros.
+    const frameCount = isMoving ? 6 : 3;
 
-    // Descobre quantos quadros existem na imagem.
-    // Os sprites do pacote são organizados horizontalmente.
-    const frameCount = Math.max(
-        1,
-        Math.floor(image.naturalWidth / frameWidth)
-    );
+    // Calcula a largura real de cada quadro.
+    // Caminhada: 144 / 6 = 24 pixels.
+    // Repouso: 96 / 3 = 32 pixels.
+    const frameWidth = image.naturalWidth / frameCount;
+
+    if (!frameWidth || !frameHeight) {
+        return false;
+    }
 
     const framesPerSecond = isMoving ? 8 : 3;
 
     const phase = getAnimationPhase(person);
-
     const animationTime = performance.now() / 1000;
 
     const currentFrame = Math.floor(
@@ -90,7 +94,9 @@ function drawCharacter(ctx, image, x, y, size, person, isMoving) {
 
     const sourceX = currentFrame * frameWidth;
 
-    const characterHeight = size * (frameHeight / frameWidth);
+    // Mantém a proporção original do desenho.
+    const characterHeight = size;
+    const characterWidth = size * (frameWidth / frameHeight);
 
     ctx.drawImage(
         image,
@@ -98,9 +104,9 @@ function drawCharacter(ctx, image, x, y, size, person, isMoving) {
         0,
         frameWidth,
         frameHeight,
-        x - size / 2,
+        x - characterWidth / 2,
         y - characterHeight,
-        size,
+        characterWidth,
         characterHeight
     );
 
@@ -203,9 +209,11 @@ export function drawInhabitants(renderer, layout, interpolation = 0) {
 
         const characterSize = Math.max(12, tileSize * 1.05);
 
-        // Pequeno movimento vertical durante a caminhada.
         const walkingBob = movement.isMoving
-            ? Math.sin(performance.now() / 65 + getAnimationPhase(person) * 6) * tileSize * 0.035
+            ? Math.sin(
+                performance.now() / 65 +
+                getAnimationPhase(person) * 6
+            ) * tileSize * 0.035
             : 0;
 
         ctx.save();
@@ -237,7 +245,7 @@ export function drawInhabitants(renderer, layout, interpolation = 0) {
             movement.isMoving
         );
 
-        // Mantém o desenho anterior como alternativa.
+        // Desenho alternativo caso o sprite não carregue.
         if (!drawn) {
             drawFallback(ctx, x, y, radius, person);
         }

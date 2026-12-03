@@ -42,6 +42,31 @@ function shuffle(array) {
     return result;
 }
 
+/*
+ * LIMPEZA DE RECURSOS ESGOTADOS
+ *
+ * Remove objetos marcados como mortos sem criar um novo array.
+ * A ordem dos recursos vivos é preservada.
+ */
+function compactDeadResources(resources) {
+    let writeIndex = 0;
+
+    for (let readIndex = 0; readIndex < resources.length; readIndex++) {
+        const resource = resources[readIndex];
+
+        if (resource.alive === false) {
+            continue;
+        }
+
+        resources[writeIndex] = resource;
+        writeIndex++;
+    }
+
+    if (writeIndex < resources.length) {
+        resources.length = writeIndex;
+    }
+}
+
 export class Simulation {
     constructor() {
         this.reset();
@@ -677,6 +702,18 @@ export class Simulation {
 
     removeDead() {
         this.population = this.population.filter(person => person.alive);
+
+        // Recursos são compactados uma vez por ano, não a cada tick.
+        // Isso evita que objetos esgotados se acumulem indefinidamente
+        // e reduz o trabalho do renderizador e das buscas espaciais.
+        if (this.tick % CONFIG.simulation.yearLength !== 0) {
+            return;
+        }
+
+        compactDeadResources(this.trees);
+        compactDeadResources(this.bushes);
+        compactDeadResources(this.stones);
+        compactDeadResources(this.fruitPlants);
     }
 
     checkPopulation() {

@@ -1,8 +1,8 @@
-
 import { WORLD_SIZES } from "./data.js";
 
 import {
-    ensureFactionEconomy
+    ensureFactionEconomy,
+    getFoodStorageCapacity
 } from "./simulation-economy.js";
 
 export function generateFinalReport(simulation) {
@@ -53,23 +53,77 @@ export function generateFinalReport(simulation) {
         faction => faction.type === "Facção"
     );
 
+    /*
+     * Identifica a organização econômica de cada habitante.
+     *
+     * Facções possuem estoque independente.
+     * Grupos e habitantes sem organização utilizam
+     * o estoque comunitário.
+     */
+    const factionById = new Map(
+        simulation.factions.map(faction => [
+            faction.id,
+            faction
+        ])
+    );
+
+    let factionPopulation = 0;
+    let groupPopulation = 0;
+    let unaffiliatedPopulation = 0;
+
+    for (const person of simulation.population) {
+        const organization = factionById.get(person.factionId);
+
+        if (!organization) {
+            unaffiliatedPopulation++;
+        } else if (organization.type === "Facção") {
+            factionPopulation++;
+        } else {
+            groupPopulation++;
+        }
+    }
+
+    const communityEconomyPopulation =
+        groupPopulation + unaffiliatedPopulation;
+
+    /*
+     * Relatório individual das organizações.
+     */
     const organizationLines = activeOrganizations.length > 0
         ? activeOrganizations.map(faction => {
-            const economy = ensureFactionEconomy(faction);
-
             const warehouses = simulation.warehouses.filter(
                 warehouse => warehouse.factionId === faction.id
             ).length;
 
-            return [
+            const lines = [
                 `- ${faction.name} | ${faction.type}`,
                 `  Integrantes: ${faction.members.length}`,
-                `  Criada no ano: ${faction.createdYear}`,
-                `  Comida: ${Math.floor(economy.food)}`,
-                `  Madeira: ${Math.floor(economy.wood)}`,
-                `  Pedra: ${Math.floor(economy.stone)}`,
-                `  Armazéns: ${warehouses}`
-            ].join("\n");
+                `  Criada no ano: ${faction.createdYear}`
+            ];
+
+            if (faction.type === "Facção") {
+                const economy = ensureFactionEconomy(faction);
+
+                const storageCapacity = getFoodStorageCapacity(
+                    simulation,
+                    faction.id
+                );
+
+                lines.push(
+                    `  Comida: ${Math.floor(economy.food)}`,
+                    `  Madeira: ${Math.floor(economy.wood)}`,
+                    `  Pedra: ${Math.floor(economy.stone)}`,
+                    `  Capacidade de armazenamento de comida: ${storageCapacity}`,
+                    `  Armazéns próprios: ${warehouses}`
+                );
+            } else {
+                lines.push(
+                    "  Economia: utiliza o estoque comunitário.",
+                    "  Capacidade de armazenamento: compartilhada com a comunidade."
+                );
+            }
+
+            return lines.join("\n");
         })
         : ["Nenhum grupo ou facção permaneceu ativo no final."];
 
@@ -132,23 +186,43 @@ export function generateFinalReport(simulation) {
             ? "Nenhuma crise alimentar registrada."
             : `Ano ${firstFoodCrisisYear}, com ${firstFoodCrisisPopulation} habitante(s), no tick ${firstFoodCrisisTick}.`;
 
-    const totalFactionFood = activeOrganizations.reduce(
+    /*
+     * Soma somente os estoques das facções independentes.
+     * Os grupos não possuem uma economia própria.
+     */
+    const totalFactionFood = activeFactions.reduce(
         (total, faction) =>
             total + (faction.economy?.food || 0),
         0
     );
 
-    const totalFactionWood = activeOrganizations.reduce(
+    const totalFactionWood = activeFactions.reduce(
         (total, faction) =>
             total + (faction.economy?.wood || 0),
         0
     );
 
-    const totalFactionStone = activeOrganizations.reduce(
+    const totalFactionStone = activeFactions.reduce(
         (total, faction) =>
             total + (faction.economy?.stone || 0),
         0
     );
+
+    /*
+     * Capacidade comunitária.
+     *
+     * A função considera apenas os armazéns comunitários,
+     * sem somar os armazéns pertencentes às facções.
+     */
+    const communityStorageCapacity = getFoodStorageCapacity(
+        simulation,
+        null
+    );
+
+    const communityWarehouseCount = simulation.warehouses.filter(
+        warehouse => warehouse.factionId === null ||
+            warehouse.factionId === undefined
+    ).length;
 
     return [
         "========== RELATÓRIO FINAL DA CIVILIZAÇÃO ==========",
@@ -187,13 +261,17 @@ export function generateFinalReport(simulation) {
         `Grupos que se tornaram facções: ${simulation.groupsPromotedToFaction}`,
         `Grupos ativos no final: ${activeGroups.length}`,
         `Facções ativas no final: ${activeFactions.length}`,
+        `Habitantes em facções: ${factionPopulation}`,
+        `Habitantes em grupos: ${groupPopulation}`,
+        `Habitantes sem organização: ${unaffiliatedPopulation}`,
+        `Habitantes que utilizam o estoque comunitário: ${communityEconomyPopulation}`,
         ...organizationLines,
         "",
         "ECONOMIA INDEPENDENTE",
         `Organizações ativas: ${activeOrganizations.length}`,
-        `Comida guardada pelas organizações: ${Math.floor(totalFactionFood)}`,
-        `Madeira guardada pelas organizações: ${Math.floor(totalFactionWood)}`,
-        `Pedra guardada pelas organizações: ${Math.floor(totalFactionStone)}`,
+        `Comida guardada pelas facções: ${Math.floor(totalFactionFood)}`,
+        `Madeira guardada pelas facções: ${Math.floor(totalFactionWood)}`,
+        `Pedra guardada pelas facções: ${Math.floor(totalFactionStone)}`,
         "",
         "DIAGNÓSTICO ECONÔMICO E ALIMENTAR",
         `Alimentos coletados nos arbustos: ${totalFoodCollectedFromBushes}`,
@@ -221,10 +299,12 @@ export function generateFinalReport(simulation) {
         `Comida armazenada: ${Math.floor(simulation.food)}`,
         `Madeira armazenada: ${Math.floor(simulation.wood)}`,
         `Pedra armazenada: ${Math.floor(simulation.stone)}`,
+        `Habitantes que utilizam esse estoque: ${communityEconomyPopulation}`,
         "",
         "RECURSOS E CONSTRUÇÕES NO FINAL",
-        `Capacidade de armazenamento comunitário: ${simulation.getFoodCapacity()}`,
-        `Armazéns construídos: ${simulation.warehouses.length}`,
+        `Capacidade de armazenamento comunitário de comida: ${communityStorageCapacity}`,
+        `Armazéns comunitários: ${communityWarehouseCount}`,
+        `Total de armazéns construídos: ${simulation.warehouses.length}`,
         `Árvores frutíferas plantadas: ${simulation.totalFruitTreesPlanted}`,
         `Árvores frutíferas existentes: ${simulation.fruitPlants.filter(item => item.alive).length}`,
         `Colheitas realizadas: ${simulation.totalFruitHarvested}`,

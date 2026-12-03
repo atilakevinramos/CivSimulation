@@ -1,4 +1,3 @@
-
 import { CONFIG } from "./data.js";
 
 const RESOURCE_TYPES = ["food", "wood", "stone"];
@@ -33,6 +32,10 @@ export function ensureFactionEconomy(faction) {
         if (!Number.isFinite(faction.economy[type])) {
             faction.economy[type] = 0;
         }
+    }
+
+    if (typeof faction.economy.initialized !== "boolean") {
+        faction.economy.initialized = false;
     }
 
     return faction.economy;
@@ -205,7 +208,7 @@ export function removeResources(
  * Capacidade de armazenamento de comida.
  *
  * Cada facção possui capacidade própria.
- * Os armazéns aumentam somente a capacidade do dono.
+ * Os armazéns comunitários pertencem somente à comunidade.
  */
 export function getFoodStorageCapacity(
     simulation,
@@ -224,7 +227,10 @@ export function getFoodStorageCapacity(
     );
 
     const warehouseCapacity = warehouses.reduce(
-        (total, warehouse) => total + (warehouse.capacity || 0),
+        (total, warehouse) => {
+            const capacity = Number(warehouse.capacity) || 0;
+            return total + Math.max(0, capacity);
+        },
         0
     );
 
@@ -234,11 +240,22 @@ export function getFoodStorageCapacity(
 /*
  * Devolve os recursos de uma facção ao estoque comunitário
  * caso ela deixe de existir.
+ *
+ * Seus armazéns também passam a pertencer à comunidade.
+ * Isso impede que a capacidade fique presa a uma facção
+ * que já desapareceu.
  */
 export function returnFactionEconomyToCommunity(
     simulation,
     faction
 ) {
+    // Transfere os armazéns para a comunidade.
+    for (const warehouse of simulation.warehouses) {
+        if (warehouse.factionId === faction.id) {
+            warehouse.factionId = null;
+        }
+    }
+
     if (!faction.economy || !faction.economy.initialized) {
         return;
     }

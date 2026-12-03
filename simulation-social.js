@@ -1,4 +1,3 @@
-
 import { CONFIG } from "./data.js";
 
 import {
@@ -165,11 +164,15 @@ export function tryBirths(simulation) {
 
 export function updateFactions(simulation) {
     const livingIds = new Set(
-        simulation.population.map(person => person.id)
+        simulation.population
+            .filter(person => person.alive)
+            .map(person => person.id)
     );
 
     for (const faction of simulation.factions) {
-        faction.members = faction.members.filter(id => livingIds.has(id));
+        faction.members = faction.members.filter(id =>
+            livingIds.has(id)
+        );
     }
 
     // Facções com menos de dois integrantes deixam de existir.
@@ -185,13 +188,13 @@ export function updateFactions(simulation) {
         }
 
         simulation.addEvent(
-            `🏕️ O grupo ${faction.name} deixou de existir. Seus recursos voltaram ao estoque comunitário.`
+            `🏕️ A organização ${faction.name} deixou de existir. Seus recursos e armazéns voltaram à comunidade.`
         );
 
         return false;
     });
 
-    // Habitantes próximos podem entrar em grupos existentes.
+    // Habitantes próximos podem entrar em organizações existentes.
     for (const faction of simulation.factions) {
         const members = simulation.population.filter(person =>
             faction.members.includes(person.id)
@@ -202,7 +205,7 @@ export function updateFactions(simulation) {
         const center = simulation.getGroupCenter(members);
 
         for (const person of simulation.population) {
-            if (person.factionId !== null) continue;
+            if (!person.alive || person.factionId !== null) continue;
 
             const distance = Math.hypot(
                 person.x - center.x,
@@ -222,7 +225,7 @@ export function updateFactions(simulation) {
 
     // Procura habitantes sem organização.
     const unaffiliated = simulation.population.filter(
-        person => person.factionId === null
+        person => person.alive && person.factionId === null
     );
 
     const visited = new Set();
@@ -259,20 +262,45 @@ export function updateFactions(simulation) {
         }
     }
 
-    // Atualiza o tipo de cada organização.
+    // Atualiza o tipo das organizações.
+    //
+    // Uma facção que já conquistou esse status permanece
+    // como facção mesmo que perca alguns integrantes.
+    // Ela só deixa de existir quando chega a menos de 2 membros.
+    //
+    // Isso evita alternância entre Grupo e Facção e impede
+    // que a mesma organização seja contada várias vezes.
     for (const faction of simulation.factions) {
-        const previousType = faction.type;
+        if (typeof faction.createdAsGroup !== "boolean") {
+            faction.createdAsGroup = faction.type === "Grupo";
+        }
 
-        faction.type = faction.members.length >= CONFIG.factions.factionMinimum
-            ? "Facção"
-            : "Grupo";
+        if (typeof faction.promotionCounted !== "boolean") {
+            faction.promotionCounted = false;
+        }
 
-        if (previousType !== faction.type && faction.type === "Facção") {
-            simulation.groupsPromotedToFaction++;
+        const hasMinimumMembers =
+            faction.members.length >= CONFIG.factions.factionMinimum;
 
-            simulation.addEvent(
-                `⚔️ O grupo ${faction.name} cresceu e se tornou uma facção!`
-            );
+        if (
+            faction.type !== "Facção" &&
+            hasMinimumMembers
+        ) {
+            faction.type = "Facção";
+
+            initializeFactionEconomy(simulation, faction);
+
+            if (
+                faction.createdAsGroup &&
+                !faction.promotionCounted
+            ) {
+                faction.promotionCounted = true;
+                simulation.groupsPromotedToFaction++;
+
+                simulation.addEvent(
+                    `⚔️ O grupo ${faction.name} cresceu e se tornou uma facção!`
+                );
+            }
         }
     }
 }
@@ -304,20 +332,27 @@ export function createFaction(simulation, members) {
         (simulation.nextFactionId - 1) % colors.length
     ];
 
+    const createdAsGroup =
+        members.length < CONFIG.factions.factionMinimum;
+
     const faction = {
         id: simulation.nextFactionId++,
         name: `${name} ${simulation.nextFactionId - 1}`,
         color,
-        type: members.length >= CONFIG.factions.factionMinimum
-            ? "Facção"
-            : "Grupo",
+
+        type: createdAsGroup ? "Grupo" : "Facção",
+
+        createdAsGroup,
+        promotionCounted: false,
+
         members: members.map(person => person.id),
         createdYear: simulation.year,
 
         economy: {
             food: 0,
             wood: 0,
-            stone: 0
+            stone: 0,
+            initialized: false
         }
     };
 
@@ -327,7 +362,8 @@ export function createFaction(simulation, members) {
 
     simulation.factions.push(faction);
 
-    // A nova organização recebe parte dos recursos comunitários.
+    // A nova organização recebe parte dos recursos comunitários
+    // somente se já nascer como facção independente.
     initializeFactionEconomy(simulation, faction);
 
     if (faction.type === "Facção") {

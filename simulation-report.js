@@ -1,3 +1,4 @@
+
 import { WORLD_SIZES } from "./data.js";
 
 export function generateFinalReport(simulation) {
@@ -57,6 +58,54 @@ export function generateFinalReport(simulation) {
     const populationChange =
         simulation.population.length - simulation.initialPopulationCount;
 
+    const foodStats = simulation.foodStats || {};
+
+    const professionTicks = foodStats.professionTicks || {};
+
+    const carriedFood = simulation.population.reduce(
+        (total, person) =>
+            total + (person.alive ? person.inventory.food : 0),
+        0
+    );
+
+    const totalFoodCollectedFromBushes =
+        foodStats.totalFoodCollectedFromBushes ?? 0;
+
+    const totalFoodProducedByFarms =
+        foodStats.totalFoodProducedByFarms ?? 0;
+
+    const totalFoodConsumed =
+        foodStats.totalFoodConsumed ?? 0;
+
+    const totalFoodWithdrawnFromStorage =
+        foodStats.totalFoodWithdrawnFromStorage ?? 0;
+
+    const totalFoodDeposited =
+        foodStats.totalFoodDeposited ?? 0;
+
+    const hungerEpisodes =
+        foodStats.hungerEpisodes ?? 0;
+
+    const hungerPersonTicks =
+        foodStats.hungerPersonTicks ?? 0;
+
+    const criticalHungerPersonTicks =
+        foodStats.criticalHungerPersonTicks ?? 0;
+
+    const foodCrisisTicks =
+        foodStats.foodCrisisTicks ?? 0;
+
+    const firstFoodCrisisYear =
+        foodStats.firstFoodCrisisYear;
+
+    const firstFoodCrisisPopulation =
+        foodStats.firstFoodCrisisPopulation;
+
+    const firstFoodCrisisDescription =
+        firstFoodCrisisYear === null || firstFoodCrisisYear === undefined
+            ? "Nenhuma crise alimentar registrada."
+            : `Ano ${firstFoodCrisisYear}, com ${firstFoodCrisisPopulation} habitante(s).`;
+
     return [
         "========== RELATÓRIO FINAL DA CIVILIZAÇÃO ==========",
         "",
@@ -95,6 +144,26 @@ export function generateFinalReport(simulation) {
         `Grupos ativos no final: ${activeGroups.length}`,
         `Facções ativas no final: ${activeFactions.length}`,
         ...organizationLines,
+        "",
+        "DIAGNÓSTICO ECONÔMICO E ALIMENTAR",
+        `Alimentos coletados nos arbustos: ${totalFoodCollectedFromBushes}`,
+        `Alimentos produzidos pela agricultura: ${totalFoodProducedByFarms}`,
+        `Alimentos consumidos pelos habitantes: ${totalFoodConsumed}`,
+        `Alimentos retirados do estoque comunitário: ${totalFoodWithdrawnFromStorage}`,
+        `Alimentos entregues ao estoque comunitário: ${totalFoodDeposited}`,
+        `Alimentos carregados pelos habitantes no final: ${carriedFood}`,
+        `Episódios de fome iniciados: ${hungerEpisodes}`,
+        `Tempo acumulado em situação de fome (habitante/ticks): ${hungerPersonTicks}`,
+        `Tempo acumulado em fome crítica (habitante/ticks): ${criticalHungerPersonTicks}`,
+        `Ticks em situação de crise alimentar: ${foodCrisisTicks}`,
+        `Primeira crise alimentar: ${firstFoodCrisisDescription}`,
+        "",
+        "TRABALHO REALIZADO POR PROFISSÃO",
+        `Agricultor (habitante/ticks): ${professionTicks.farmer ?? 0}`,
+        `Coletor de alimentos (habitante/ticks): ${professionTicks.foodCollector ?? 0}`,
+        `Lenhador (habitante/ticks): ${professionTicks.lumberjack ?? 0}`,
+        `Minerador (habitante/ticks): ${professionTicks.miner ?? 0}`,
+        `Sem profissão definida (habitante/ticks): ${professionTicks.unassigned ?? 0}`,
         "",
         "RECURSOS E CONSTRUÇÕES NO FINAL",
         `Comida armazenada: ${Math.floor(simulation.food)}`,

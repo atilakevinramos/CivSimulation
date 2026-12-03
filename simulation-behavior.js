@@ -8,9 +8,49 @@ function random(min, max) {
 }
 
 /*
+ * ESTATÍSTICAS ECONÔMICAS
+ *
+ * Guarda os dados necessários para entender
+ * como a civilização produz e consome alimentos.
+ */
+function ensureFoodStats(simulation) {
+    if (simulation.foodStats) return;
+
+    simulation.foodStats = {
+        totalFoodCollectedFromBushes: 0,
+        totalFoodProducedByFarms: 0,
+        totalFoodConsumed: 0,
+        totalFoodWithdrawnFromStorage: 0,
+        totalFoodDeposited: 0,
+
+        hungerEpisodes: 0,
+        hungerPersonTicks: 0,
+        criticalHungerPersonTicks: 0,
+
+        foodCrisisTicks: 0,
+        firstFoodCrisisYear: null,
+        firstFoodCrisisPopulation: null,
+        firstFoodCrisisTick: null,
+        lastFoodCrisisTick: null,
+
+        professionTicks: {
+            farmer: 0,
+            foodCollector: 0,
+            lumberjack: 0,
+            miner: 0,
+            unassigned: 0
+        }
+    };
+}
+
+/*
  * NECESSIDADES INDIVIDUAIS
  */
 export function updateNeeds(simulation, person) {
+    ensureFoodStats(simulation);
+
+    const previousHunger = person.hunger;
+
     person.hunger = Math.min(
         100,
         person.hunger + simulation.difficulty.hungerRate
@@ -25,6 +65,21 @@ export function updateNeeds(simulation, person) {
         0,
         person.energy - CONFIG.inhabitants.energyLoss
     );
+
+    // Registra quando o habitante entra em estado de fome.
+    if (previousHunger < 35 && person.hunger >= 35) {
+        simulation.foodStats.hungerEpisodes++;
+    }
+
+    // Conta o tempo acumulado em situação de fome.
+    if (person.hunger >= 35) {
+        simulation.foodStats.hungerPersonTicks++;
+    }
+
+    // Conta separadamente os períodos de fome crítica.
+    if (person.hunger >= 90) {
+        simulation.foodStats.criticalHungerPersonTicks++;
+    }
 
     if (person.hunger >= 90) {
         person.health -= simulation.difficulty.healthDamage;
@@ -71,7 +126,55 @@ export function updateNeeds(simulation, person) {
  * DECISÕES DOS HABITANTES
  */
 export function makeDecision(simulation, person) {
+    ensureFoodStats(simulation);
+
     updateWorkforce(simulation);
+
+    // Registra o trabalho realizado por cada profissão.
+    const profession = person.profession;
+
+    if (profession === "Agricultor") {
+        simulation.foodStats.professionTicks.farmer++;
+    } else if (profession === "Coletor de alimentos") {
+        simulation.foodStats.professionTicks.foodCollector++;
+    } else if (profession === "Lenhador") {
+        simulation.foodStats.professionTicks.lumberjack++;
+    } else if (profession === "Minerador") {
+        simulation.foodStats.professionTicks.miner++;
+    } else {
+        simulation.foodStats.professionTicks.unassigned++;
+    }
+
+    const population = simulation.population.filter(
+        inhabitant => inhabitant.alive
+    ).length;
+
+    // Considera também a comida que os habitantes estão carregando.
+    const carriedFood = simulation.population.reduce(
+        (total, inhabitant) =>
+            total + (inhabitant.alive ? inhabitant.inventory.food : 0),
+        0
+    );
+
+    const availableFood = simulation.food + carriedFood;
+    const criticalFoodLevel = population * 0.75;
+
+    // Registra o início e a duração das crises alimentares.
+    if (availableFood < criticalFoodLevel && population > 0) {
+        const stats = simulation.foodStats;
+
+        if (stats.firstFoodCrisisYear === null) {
+            stats.firstFoodCrisisYear = simulation.year;
+            stats.firstFoodCrisisPopulation = population;
+            stats.firstFoodCrisisTick = simulation.tick;
+        }
+
+        // Conta apenas uma vez por tick, mesmo com vários habitantes.
+        if (stats.lastFoodCrisisTick !== simulation.tick) {
+            stats.foodCrisisTicks++;
+            stats.lastFoodCrisisTick = simulation.tick;
+        }
+    }
 
     // A sede continua sendo uma necessidade prioritária.
     if (person.thirst >= 35) {
@@ -91,6 +194,8 @@ export function makeDecision(simulation, person) {
 
             simulation.food -= amount;
             person.inventory.food += amount;
+
+            simulation.foodStats.totalFoodWithdrawnFromStorage += amount;
 
             simulation.eat(person);
             return;
@@ -124,7 +229,6 @@ export function makeDecision(simulation, person) {
     }
 
     // Recursos carregados são levados ao estoque comunitário.
-    // Agora até pequenas quantidades de alimento podem ser entregues.
     const hasFoodStorageSpace =
         simulation.food < simulation.getFoodCapacity();
 
@@ -137,23 +241,10 @@ export function makeDecision(simulation, person) {
         return;
     }
 
-    const population = simulation.population.filter(
-        inhabitant => inhabitant.alive
-    ).length;
-
-    // Considera também a comida que os habitantes estão carregando.
-    const carriedFood = simulation.population.reduce(
-        (total, inhabitant) =>
-            total + (inhabitant.alive ? inhabitant.inventory.food : 0),
-        0
-    );
-
     const foodReserveTarget = Math.min(
         population * 4,
         simulation.getFoodCapacity()
     );
-
-    const criticalFoodLevel = population * 0.75;
 
     /*
      * CRISE ALIMENTAR
@@ -163,7 +254,7 @@ export function makeDecision(simulation, person) {
      * priorizam a coleta de alimentos naturais.
      */
     if (
-        simulation.food + carriedFood < criticalFoodLevel &&
+        availableFood < criticalFoodLevel &&
         person.profession !== "Agricultor"
     ) {
         simulation.findResource(
@@ -189,7 +280,7 @@ export function makeDecision(simulation, person) {
      */
     if (
         person.profession === "Coletor de alimentos" &&
-        simulation.food + carriedFood < foodReserveTarget
+        availableFood < foodReserveTarget
     ) {
         simulation.findResource(
             person,
@@ -263,7 +354,7 @@ export function makeDecision(simulation, person) {
     /*
      * PLANO ALTERNATIVO
      */
-    if (simulation.food + carriedFood < foodReserveTarget) {
+    if (availableFood < foodReserveTarget) {
         simulation.findResource(
             person,
             simulation.bushes,
@@ -348,6 +439,9 @@ export function eat(simulation, person) {
 
     person.inventory.food--;
 
+    ensureFoodStats(simulation);
+    simulation.foodStats.totalFoodConsumed++;
+
     person.hunger = Math.max(
         0,
         person.hunger - CONFIG.inhabitants.foodValue
@@ -398,6 +492,9 @@ export function findResource(simulation, person, resources, type, action) {
 
             nearestResource.amount -= amount;
             person.inventory.food += amount;
+
+            ensureFoodStats(simulation);
+            simulation.foodStats.totalFoodCollectedFromBushes += amount;
         }
 
         if (type === "wood") {
@@ -471,6 +568,9 @@ export function depositResources(simulation, person) {
 
     simulation.food += foodToStore;
     person.inventory.food -= foodToStore;
+
+    ensureFoodStats(simulation);
+    simulation.foodStats.totalFoodDeposited += foodToStore;
 
     person.inventory.wood = 0;
     person.inventory.stone = 0;

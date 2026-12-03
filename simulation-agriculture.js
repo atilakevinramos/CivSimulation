@@ -53,12 +53,42 @@ export function workFarm(simulation, person) {
         person.action = "Colhendo frutas";
 
         if (nearestDistanceSquared < 0.64) {
-            person.inventory.food += nearestPlant.fruit;
+            const harvestedAmount = nearestPlant.fruit;
+
+            person.inventory.food += harvestedAmount;
 
             nearestPlant.fruit = 0;
             nearestPlant.growth = 0;
 
             simulation.totalFruitHarvested++;
+
+            // Registra a quantidade efetiva de comida produzida.
+            if (!simulation.foodStats) {
+                simulation.foodStats = {
+                    totalFoodCollectedFromBushes: 0,
+                    totalFoodProducedByFarms: 0,
+                    totalFoodConsumed: 0,
+                    totalFoodWithdrawnFromStorage: 0,
+                    totalFoodDeposited: 0,
+                    hungerEpisodes: 0,
+                    hungerPersonTicks: 0,
+                    criticalHungerPersonTicks: 0,
+                    foodCrisisTicks: 0,
+                    firstFoodCrisisYear: null,
+                    firstFoodCrisisPopulation: null,
+                    firstFoodCrisisTick: null,
+                    lastFoodCrisisTick: null,
+                    professionTicks: {
+                        farmer: 0,
+                        foodCollector: 0,
+                        lumberjack: 0,
+                        miner: 0,
+                        unassigned: 0
+                    }
+                };
+            }
+
+            simulation.foodStats.totalFoodProducedByFarms += harvestedAmount;
 
             person.action = "Colheita realizada";
             person.actionTimer = 2;

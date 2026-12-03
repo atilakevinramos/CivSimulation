@@ -1,19 +1,9 @@
+
 import { CONFIG } from "./data.js";
 
-function random(min, max) {
-    return Math.random() * (max - min) + min;
-}
-
-function shuffle(array) {
-    const result = [...array];
-
-    for (let i = result.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [result[i], result[j]] = [result[j], result[i]];
-    }
-
-    return result;
-}
+import {
+    tryBirths as tryBirthsByCouples
+} from "./simulation-relationships.js";
 
 export function yearlyUpdate(simulation) {
     for (const person of simulation.population) {
@@ -161,87 +151,7 @@ export function regrowResources(simulation) {
 // -----------------------------------------------------
 
 export function tryBirths(simulation) {
-    if (
-        simulation.population.length >=
-        simulation.settings.maximumPopulation
-    ) {
-        return;
-    }
-
-    if (simulation.food < 10) return;
-
-    const females = shuffle(simulation.population.filter(person =>
-        person.alive &&
-        person.gender === "female" &&
-        person.age >= 18 &&
-        person.age <= 45 &&
-        person.reproductionCooldown === 0
-    ));
-
-    const males = shuffle(simulation.population.filter(person =>
-        person.alive &&
-        person.gender === "male" &&
-        person.age >= 18 &&
-        person.age <= 55 &&
-        person.reproductionCooldown === 0
-    ));
-
-    const pairs = Math.min(females.length, males.length);
-
-    for (let i = 0; i < pairs; i++) {
-        if (
-            simulation.population.length >=
-            simulation.settings.maximumPopulation
-        ) {
-            break;
-        }
-
-        const mother = females[i];
-        const father = males[i];
-
-        if (Math.random() > simulation.birthChance) continue;
-
-        // Primeiro tenta encontrar espaço livre perto da mãe.
-        let position = simulation.findAvailablePosition(
-            mother.x - 1.2,
-            mother.x + 1.2,
-            mother.y - 1.2,
-            mother.y + 1.2,
-            0.20
-        );
-
-        // Se não encontrar, procura em outra região do mapa.
-        if (!position) {
-            position = simulation.findAvailablePosition(
-                1,
-                simulation.width - 1,
-                1,
-                simulation.height - 1,
-                0.20
-            );
-        }
-
-        // Se o mapa estiver sem espaço livre, não cria o bebê
-        // em cima de um objeto ou dentro da água.
-        if (!position) continue;
-
-        const child = simulation.createPerson(
-            position.x,
-            position.y,
-            mother
-        );
-
-        simulation.population.push(child);
-
-        mother.reproductionCooldown = 3;
-        father.reproductionCooldown = 3;
-
-        simulation.totalBirths++;
-
-        simulation.addEvent(
-            `👶 ${child.name} nasceu! Pais: ${mother.name} e ${father.name}.`
-        );
-    }
+    tryBirthsByCouples(simulation);
 }
 
 // -----------------------------------------------------

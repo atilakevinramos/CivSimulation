@@ -1,6 +1,10 @@
 
 import { WORLD_SIZES } from "./data.js";
 
+import {
+    ensureFactionEconomy
+} from "./simulation-economy.js";
+
 export function generateFinalReport(simulation) {
     const map = WORLD_SIZES.find(
         item => item.id === simulation.settings.mapSize
@@ -50,16 +54,29 @@ export function generateFinalReport(simulation) {
     );
 
     const organizationLines = activeOrganizations.length > 0
-        ? activeOrganizations.map(faction =>
-            `- ${faction.name} | ${faction.type} | ${faction.members.length} integrante(s) | Criada no ano ${faction.createdYear}`
-        )
+        ? activeOrganizations.map(faction => {
+            const economy = ensureFactionEconomy(faction);
+
+            const warehouses = simulation.warehouses.filter(
+                warehouse => warehouse.factionId === faction.id
+            ).length;
+
+            return [
+                `- ${faction.name} | ${faction.type}`,
+                `  Integrantes: ${faction.members.length}`,
+                `  Criada no ano: ${faction.createdYear}`,
+                `  Comida: ${Math.floor(economy.food)}`,
+                `  Madeira: ${Math.floor(economy.wood)}`,
+                `  Pedra: ${Math.floor(economy.stone)}`,
+                `  Armazéns: ${warehouses}`
+            ].join("\n");
+        })
         : ["Nenhum grupo ou facção permaneceu ativo no final."];
 
     const populationChange =
         simulation.population.length - simulation.initialPopulationCount;
 
     const foodStats = simulation.foodStats || {};
-
     const professionTicks = foodStats.professionTicks || {};
 
     const carriedFood = simulation.population.reduce(
@@ -115,6 +132,24 @@ export function generateFinalReport(simulation) {
             ? "Nenhuma crise alimentar registrada."
             : `Ano ${firstFoodCrisisYear}, com ${firstFoodCrisisPopulation} habitante(s), no tick ${firstFoodCrisisTick}.`;
 
+    const totalFactionFood = activeOrganizations.reduce(
+        (total, faction) =>
+            total + (faction.economy?.food || 0),
+        0
+    );
+
+    const totalFactionWood = activeOrganizations.reduce(
+        (total, faction) =>
+            total + (faction.economy?.wood || 0),
+        0
+    );
+
+    const totalFactionStone = activeOrganizations.reduce(
+        (total, faction) =>
+            total + (faction.economy?.stone || 0),
+        0
+    );
+
     return [
         "========== RELATÓRIO FINAL DA CIVILIZAÇÃO ==========",
         "",
@@ -154,14 +189,20 @@ export function generateFinalReport(simulation) {
         `Facções ativas no final: ${activeFactions.length}`,
         ...organizationLines,
         "",
+        "ECONOMIA INDEPENDENTE",
+        `Organizações ativas: ${activeOrganizations.length}`,
+        `Comida guardada pelas organizações: ${Math.floor(totalFactionFood)}`,
+        `Madeira guardada pelas organizações: ${Math.floor(totalFactionWood)}`,
+        `Pedra guardada pelas organizações: ${Math.floor(totalFactionStone)}`,
+        "",
         "DIAGNÓSTICO ECONÔMICO E ALIMENTAR",
         `Alimentos coletados nos arbustos: ${totalFoodCollectedFromBushes}`,
         `Alimentos produzidos pela agricultura: ${totalFoodProducedByFarms}`,
         `Total de alimentos produzidos: ${totalFoodProduced}`,
         `Alimentos consumidos pelos habitantes: ${totalFoodConsumed}`,
         `Saldo de produção menos consumo: ${foodProductionBalance >= 0 ? "+" : ""}${foodProductionBalance}`,
-        `Alimentos retirados do estoque comunitário: ${totalFoodWithdrawnFromStorage}`,
-        `Alimentos entregues ao estoque comunitário: ${totalFoodDeposited}`,
+        `Alimentos retirados dos estoques: ${totalFoodWithdrawnFromStorage}`,
+        `Alimentos entregues aos estoques: ${totalFoodDeposited}`,
         `Alimentos carregados pelos habitantes no final: ${carriedFood}`,
         `Episódios de fome iniciados: ${hungerEpisodes}`,
         `Tempo acumulado em situação de fome (habitante/ticks): ${hungerPersonTicks}`,
@@ -176,16 +217,18 @@ export function generateFinalReport(simulation) {
         `Minerador (habitante/ticks): ${professionTicks.miner ?? 0}`,
         `Sem profissão definida (habitante/ticks): ${professionTicks.unassigned ?? 0}`,
         "",
-        "RECURSOS E CONSTRUÇÕES NO FINAL",
+        "ESTOQUE COMUNITÁRIO",
         `Comida armazenada: ${Math.floor(simulation.food)}`,
-        `Capacidade de armazenamento: ${simulation.getFoodCapacity()}`,
+        `Madeira armazenada: ${Math.floor(simulation.wood)}`,
+        `Pedra armazenada: ${Math.floor(simulation.stone)}`,
+        "",
+        "RECURSOS E CONSTRUÇÕES NO FINAL",
+        `Capacidade de armazenamento comunitário: ${simulation.getFoodCapacity()}`,
         `Armazéns construídos: ${simulation.warehouses.length}`,
         `Árvores frutíferas plantadas: ${simulation.totalFruitTreesPlanted}`,
         `Árvores frutíferas existentes: ${simulation.fruitPlants.filter(item => item.alive).length}`,
         `Colheitas realizadas: ${simulation.totalFruitHarvested}`,
         `Agricultores no final: ${simulation.population.filter(person => person.profession === "Agricultor").length}`,
-        `Madeira armazenada: ${Math.floor(simulation.wood)}`,
-        `Pedra armazenada: ${Math.floor(simulation.stone)}`,
         `Casas construídas: ${simulation.houses.length}`,
         `Árvores existentes: ${simulation.trees.filter(item => item.alive).length}`,
         `Arbustos existentes: ${simulation.bushes.filter(item => item.alive).length}`,

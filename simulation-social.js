@@ -5,6 +5,11 @@ import {
     tryBirths as tryBirthsByCouples
 } from "./simulation-relationships.js";
 
+import {
+    initializeFactionEconomy,
+    returnFactionEconomyToCommunity
+} from "./simulation-economy.js";
+
 export function yearlyUpdate(simulation) {
     for (const person of simulation.population) {
         if (!person.alive) continue;
@@ -167,8 +172,11 @@ export function updateFactions(simulation) {
         faction.members = faction.members.filter(id => livingIds.has(id));
     }
 
+    // Facções com menos de dois integrantes deixam de existir.
     simulation.factions = simulation.factions.filter(faction => {
         if (faction.members.length >= 2) return true;
+
+        returnFactionEconomyToCommunity(simulation, faction);
 
         for (const person of simulation.population) {
             if (person.factionId === faction.id) {
@@ -177,12 +185,13 @@ export function updateFactions(simulation) {
         }
 
         simulation.addEvent(
-            `🏕️ O grupo ${faction.name} deixou de existir.`
+            `🏕️ O grupo ${faction.name} deixou de existir. Seus recursos voltaram ao estoque comunitário.`
         );
 
         return false;
     });
 
+    // Habitantes próximos podem entrar em grupos existentes.
     for (const faction of simulation.factions) {
         const members = simulation.population.filter(person =>
             faction.members.includes(person.id)
@@ -211,6 +220,7 @@ export function updateFactions(simulation) {
         }
     }
 
+    // Procura habitantes sem organização.
     const unaffiliated = simulation.population.filter(
         person => person.factionId === null
     );
@@ -249,6 +259,7 @@ export function updateFactions(simulation) {
         }
     }
 
+    // Atualiza o tipo de cada organização.
     for (const faction of simulation.factions) {
         const previousType = faction.type;
 
@@ -301,7 +312,13 @@ export function createFaction(simulation, members) {
             ? "Facção"
             : "Grupo",
         members: members.map(person => person.id),
-        createdYear: simulation.year
+        createdYear: simulation.year,
+
+        economy: {
+            food: 0,
+            wood: 0,
+            stone: 0
+        }
     };
 
     for (const person of members) {
@@ -309,6 +326,9 @@ export function createFaction(simulation, members) {
     }
 
     simulation.factions.push(faction);
+
+    // A nova organização recebe parte dos recursos comunitários.
+    initializeFactionEconomy(simulation, faction);
 
     if (faction.type === "Facção") {
         simulation.totalFactionsCreated++;

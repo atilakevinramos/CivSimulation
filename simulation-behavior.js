@@ -4,13 +4,17 @@ import { updateWorkforce } from "./simulation-workforce.js";
 import { workFarm } from "./simulation-agriculture.js";
 import { findNearestResource } from "./spatial-index.js";
 
+import {
+    getResourceBalance,
+    withdrawFoodForPerson,
+    depositPersonResources,
+    getFoodStorageCapacity
+} from "./simulation-economy.js";
+
 function random(min, max) {
     return Math.random() * (max - min) + min;
 }
 
-/*
- * ESTATÍSTICAS ECONÔMICAS
- */
 function ensureFoodStats(simulation) {
     if (simulation.foodStats) return;
 
@@ -122,7 +126,6 @@ export function makeDecision(simulation, person) {
 
     updateWorkforce(simulation);
 
-    // Registra o trabalho realizado por cada profissão.
     const profession = person.profession;
 
     if (profession === "Agricultor") {
@@ -137,20 +140,37 @@ export function makeDecision(simulation, person) {
         simulation.foodStats.professionTicks.unassigned++;
     }
 
-    const population = simulation.population.filter(
-        inhabitant => inhabitant.alive
-    ).length;
+    const factionId = person.factionId ?? null;
 
-    const carriedFood = simulation.population.reduce(
+    const factionMembers = simulation.population.filter(
+        inhabitant =>
+            inhabitant.alive &&
+            (inhabitant.factionId ?? null) === factionId
+    );
+
+    const population = factionMembers.length;
+
+    const carriedFood = factionMembers.reduce(
         (total, inhabitant) =>
-            total + (inhabitant.alive ? inhabitant.inventory.food : 0),
+            total + (inhabitant.inventory.food || 0),
         0
     );
 
-    const availableFood = simulation.food + carriedFood;
+    const availableFood =
+        getResourceBalance(simulation, factionId, "food") + carriedFood;
 
-    // A crise é identificada quando a reserva fica abaixo
-    // de uma unidade e meia por habitante.
+    const availableWood = getResourceBalance(
+        simulation,
+        factionId,
+        "wood"
+    );
+
+    const availableStone = getResourceBalance(
+        simulation,
+        factionId,
+        "stone"
+    );
+
     const criticalFoodLevel = population * 1.5;
 
     if (availableFood < criticalFoodLevel && population > 0) {
@@ -162,7 +182,6 @@ export function makeDecision(simulation, person) {
             stats.firstFoodCrisisTick = simulation.tick;
         }
 
-        // Conta apenas uma vez por tick.
         if (stats.lastFoodCrisisTick !== simulation.tick) {
             stats.foodCrisisTicks++;
             stats.lastFoodCrisisTick = simulation.tick;
@@ -178,8 +197,9 @@ export function makeDecision(simulation, person) {
     /*
      * ALIMENTAÇÃO INDIVIDUAL
      *
-     * O habitante utiliza primeiro o alimento que carrega.
-     * Se não tiver comida, retira somente uma unidade do estoque.
+     * O habitante usa primeiro o alimento que carrega.
+     * Depois tenta retirar uma unidade do estoque da sua
+     * própria facção ou do estoque comunitário.
      */
     if (person.hunger >= 35) {
         if (person.inventory.food > 0) {
@@ -187,17 +207,12 @@ export function makeDecision(simulation, person) {
             return;
         }
 
-        if (simulation.food >= 1) {
-            simulation.food -= 1;
+        if (withdrawFoodForPerson(simulation, person) > 0) {
             person.inventory.food += 1;
-
-            simulation.foodStats.totalFoodWithdrawnFromStorage += 1;
-
             simulation.eat(person);
             return;
         }
 
-        // Sem comida no estoque, procura alimento natural.
         simulation.findResource(
             person,
             simulation.bushes,
@@ -225,9 +240,10 @@ export function makeDecision(simulation, person) {
         return;
     }
 
-    // Recursos carregados são levados ao estoque comunitário.
+    // Entrega os recursos à economia da própria facção.
     const hasFoodStorageSpace =
-        simulation.food < simulation.getFoodCapacity();
+        getResourceBalance(simulation, factionId, "food") <
+        getFoodStorageCapacity(simulation, factionId);
 
     if (
         person.inventory.wood >= 3 ||
@@ -240,15 +256,14 @@ export function makeDecision(simulation, person) {
 
     const foodReserveTarget = Math.min(
         population * 5,
-        simulation.getFoodCapacity()
+        getFoodStorageCapacity(simulation, factionId)
     );
 
     /*
      * CRISE ALIMENTAR
      *
-     * Quando a comida fica muito baixa,
-     * os trabalhadores que não são agricultores
-     * priorizam a coleta de alimentos naturais.
+     * Os habitantes priorizam alimentos quando
+     * a reserva da própria organização está baixa.
      */
     if (
         availableFood < criticalFoodLevel &&
@@ -264,17 +279,13 @@ export function makeDecision(simulation, person) {
         return;
     }
 
-    /*
-     * AGRICULTURA
-     */
+    // AGRICULTURA
     if (person.profession === "Agricultor") {
         workFarm(simulation, person);
         return;
     }
 
-    /*
-     * RESERVA DE SOBREVIVÊNCIA
-     */
+    // RESERVA DE SOBREVIVÊNCIA
     if (
         person.profession === "Coletor de alimentos" &&
         availableFood < foodReserveTarget
@@ -289,12 +300,10 @@ export function makeDecision(simulation, person) {
         return;
     }
 
-    /*
-     * ESPECIALIZAÇÃO: LENHADORES
-     */
+    // LENHADORES
     if (
         person.profession === "Lenhador" &&
-        simulation.wood < population * 5
+        availableWood < population * 5
     ) {
         simulation.findResource(
             person,
@@ -306,12 +315,10 @@ export function makeDecision(simulation, person) {
         return;
     }
 
-    /*
-     * ESPECIALIZAÇÃO: MINERADORES
-     */
+    // MINERADORES
     if (
         person.profession === "Minerador" &&
-        simulation.stone < population * 4
+        availableStone < population * 4
     ) {
         simulation.findResource(
             person,
@@ -323,11 +330,10 @@ export function makeDecision(simulation, person) {
         return;
     }
 
-    /*
-     * QUANDO A RESERVA DE COMIDA ESTÁ COMPLETA
-     */
+    // Quando a reserva de comida está completa,
+    // coletores podem ajudar a obter outros recursos.
     if (person.profession === "Coletor de alimentos") {
-        if (simulation.wood < population * 5) {
+        if (availableWood < population * 5) {
             simulation.findResource(
                 person,
                 simulation.trees,
@@ -337,7 +343,7 @@ export function makeDecision(simulation, person) {
             return;
         }
 
-        if (simulation.stone < population * 4) {
+        if (availableStone < population * 4) {
             simulation.findResource(
                 person,
                 simulation.stones,
@@ -348,9 +354,7 @@ export function makeDecision(simulation, person) {
         }
     }
 
-    /*
-     * PLANO ALTERNATIVO
-     */
+    // PLANO ALTERNATIVO
     if (availableFood < foodReserveTarget) {
         simulation.findResource(
             person,
@@ -361,7 +365,7 @@ export function makeDecision(simulation, person) {
         return;
     }
 
-    if (simulation.wood < population * 5) {
+    if (availableWood < population * 5) {
         simulation.findResource(
             person,
             simulation.trees,
@@ -371,7 +375,7 @@ export function makeDecision(simulation, person) {
         return;
     }
 
-    if (simulation.stone < population * 4) {
+    if (availableStone < population * 4) {
         simulation.findResource(
             person,
             simulation.stones,
@@ -542,34 +546,11 @@ export function movePerson(simulation, person) {
 }
 
 /*
- * ARMAZENAMENTO COMUNITÁRIO
+ * ARMAZENAMENTO
+ *
+ * A função mantém o mesmo nome e a mesma assinatura
+ * para preservar a compatibilidade com simulation.js.
  */
 export function depositResources(simulation, person) {
-    simulation.wood += person.inventory.wood;
-    simulation.stone += person.inventory.stone;
-
-    const availableFoodSpace = Math.max(
-        0,
-        simulation.getFoodCapacity() - simulation.food
-    );
-
-    const foodToStore = Math.min(
-        person.inventory.food,
-        availableFoodSpace
-    );
-
-    simulation.food += foodToStore;
-    person.inventory.food -= foodToStore;
-
-    ensureFoodStats(simulation);
-    simulation.foodStats.totalFoodDeposited += foodToStore;
-
-    person.inventory.wood = 0;
-    person.inventory.stone = 0;
-
-    person.action = person.inventory.food > 0
-        ? "Armazém cheio"
-        : "Armazenando recursos";
-
-    person.actionTimer = 1;
+    depositPersonResources(simulation, person);
 }

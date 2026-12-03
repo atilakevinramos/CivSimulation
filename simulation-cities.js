@@ -1,6 +1,11 @@
 
 import { CONFIG } from "./data.js";
 
+import {
+    getResourceBalance,
+    removeResources
+} from "./simulation-economy.js";
+
 const CITY_MIN_DISTANCE = 20;
 const CITY_UPDATE_INTERVAL = 45;
 
@@ -48,13 +53,8 @@ function isCityCenterValid(simulation, x, y) {
         return false;
     }
 
-    if (isInsideWater(simulation, x, y, 5)) {
-        return false;
-    }
-
-    if (isNearAnotherCity(simulation, x, y)) {
-        return false;
-    }
+    if (isInsideWater(simulation, x, y, 5)) return false;
+    if (isNearAnotherCity(simulation, x, y)) return false;
 
     return true;
 }
@@ -106,9 +106,7 @@ function addRoad(city, x, y, width = 0.76, type = "normal") {
         return;
     }
 
-    if (isInsideWater(simulation, x, y)) {
-        return;
-    }
+    if (isInsideWater(simulation, x, y)) return;
 
     const key = `${x},${y}`;
 
@@ -165,43 +163,16 @@ function addDiagonal(city, x1, y1, x2, y2, width = 0.76) {
 function createGridLayout(city, radius) {
     const cx = city.centerX;
     const cy = city.centerY;
-
     const spacing = 4;
 
-    addHorizontal(
-        city,
-        cx - radius,
-        cx + radius,
-        cy,
-        1.0,
-        "main"
-    );
-
-    addVertical(
-        city,
-        cy - radius,
-        cy + radius,
-        cx,
-        1.0,
-        "main"
-    );
+    addHorizontal(city, cx - radius, cx + radius, cy, 1.0, "main");
+    addVertical(city, cy - radius, cy + radius, cx, 1.0, "main");
 
     for (let offset = -radius; offset <= radius; offset += spacing) {
         if (offset === 0) continue;
 
-        addHorizontal(
-            city,
-            cx - radius,
-            cx + radius,
-            cy + offset
-        );
-
-        addVertical(
-            city,
-            cy - radius,
-            cy + radius,
-            cx + offset
-        );
+        addHorizontal(city, cx - radius, cx + radius, cy + offset);
+        addVertical(city, cy - radius, cy + radius, cx + offset);
     }
 }
 
@@ -227,76 +198,29 @@ function createDiagonalLayout(city, radius) {
         1.0
     );
 
-    addHorizontal(
-        city,
-        cx - radius,
-        cx + radius,
-        cy,
-        0.95,
-        "main"
-    );
+    addHorizontal(city, cx - radius, cx + radius, cy, 0.95, "main");
+    addVertical(city, cy - radius, cy + radius, cx, 0.95, "main");
 
-    addVertical(
-        city,
-        cy - radius,
-        cy + radius,
-        cx,
-        0.95,
-        "main"
-    );
-
-    addDiagonal(
-        city,
-        cx - radius,
-        cy,
-        cx,
-        cy - radius
-    );
-
-    addDiagonal(
-        city,
-        cx,
-        cy + radius,
-        cx + radius,
-        cy
-    );
+    addDiagonal(city, cx - radius, cy, cx, cy - radius);
+    addDiagonal(city, cx, cy + radius, cx + radius, cy);
 }
 
 function createOrganicLayout(city, radius) {
     const cx = city.centerX;
     const cy = city.centerY;
 
-    // Caminho principal sinuoso.
     for (let x = -radius; x <= radius; x++) {
-        const y = Math.round(
-            Math.sin(x * 0.45) * 2
-        );
+        const y = Math.round(Math.sin(x * 0.45) * 2);
 
-        addRoad(
-            city,
-            cx + x,
-            cy + y,
-            1.05,
-            "main"
-        );
+        addRoad(city, cx + x, cy + y, 1.05, "main");
     }
 
-    // Caminho secundário.
     for (let y = -radius; y <= radius; y++) {
-        const x = Math.round(
-            Math.sin(y * 0.35) * 3
-        );
+        const x = Math.round(Math.sin(y * 0.35) * 3);
 
-        addRoad(
-            city,
-            cx + x,
-            cy + y,
-            0.76,
-            "organic"
-        );
+        addRoad(city, cx + x, cy + y, 0.76, "organic");
     }
 
-    // Pequenas ramificações conectadas.
     for (const direction of [-1, 1]) {
         for (let branch = 3; branch <= radius; branch += 4) {
             for (let step = 0; step <= 3; step++) {
@@ -316,7 +240,6 @@ function createBranchLayout(city, radius) {
     const cx = city.centerX;
     const cy = city.centerY;
 
-    // Avenida principal.
     addHorizontal(
         city,
         cx - radius,
@@ -326,7 +249,6 @@ function createBranchLayout(city, radius) {
         "main"
     );
 
-    // Ruas laterais com comprimentos variados.
     for (const direction of [-1, 1]) {
         for (let offset = -radius + 2; offset <= radius - 2; offset += 4) {
             const branchLength = Math.max(
@@ -345,7 +267,6 @@ function createBranchLayout(city, radius) {
         }
     }
 
-    // Uma rua transversal menor.
     addVertical(
         city,
         cy - radius,
@@ -414,9 +335,7 @@ function addBuildingSlots(city, radius) {
                 continue;
             }
 
-            if (isNearRoad(city, worldX, worldY)) {
-                continue;
-            }
+            if (isNearRoad(city, worldX, worldY)) continue;
 
             const key = `${worldX},${worldY}`;
 
@@ -429,7 +348,6 @@ function addBuildingSlots(city, radius) {
                 });
             }
 
-            // Armazéns são distribuídos em pontos mais espaçados.
             if (
                 Math.abs(x) >= 3 &&
                 Math.abs(y) >= 3 &&
@@ -458,10 +376,7 @@ function createLampPositions(city) {
     for (let i = 0; i < city.roads.length; i++) {
         const road = city.roads[i];
 
-        if (
-            road.type === "main" &&
-            i % 4 === 0
-        ) {
+        if (road.type === "main" && i % 4 === 0) {
             lamps.push({
                 x: road.x,
                 y: road.y
@@ -653,7 +568,15 @@ function getCityWarehouses(simulation, city) {
 // -----------------------------------------------------
 
 function buildHouse(simulation, city, faction) {
-    if (simulation.wood < CONFIG.inhabitants.houseCost) {
+    const houseCost = CONFIG.inhabitants.houseCost;
+
+    const availableWood = getResourceBalance(
+        simulation,
+        faction.id,
+        "wood"
+    );
+
+    if (availableWood < houseCost) {
         return false;
     }
 
@@ -676,7 +599,14 @@ function buildHouse(simulation, city, faction) {
             continue;
         }
 
-        simulation.wood -= CONFIG.inhabitants.houseCost;
+        const payment = removeResources(
+            simulation,
+            faction.id,
+            "wood",
+            houseCost
+        );
+
+        if (payment === 0) return false;
 
         simulation.houses.push({
             x: slot.x,
@@ -701,7 +631,19 @@ function buildHouse(simulation, city, faction) {
 // -----------------------------------------------------
 
 function buildWarehouse(simulation, city, faction) {
-    if (simulation.wood < 30 || simulation.stone < 10) {
+    const availableWood = getResourceBalance(
+        simulation,
+        faction.id,
+        "wood"
+    );
+
+    const availableStone = getResourceBalance(
+        simulation,
+        faction.id,
+        "stone"
+    );
+
+    if (availableWood < 30 || availableStone < 10) {
         return false;
     }
 
@@ -724,8 +666,28 @@ function buildWarehouse(simulation, city, faction) {
             continue;
         }
 
-        simulation.wood -= 30;
-        simulation.stone -= 10;
+        const woodPayment = removeResources(
+            simulation,
+            faction.id,
+            "wood",
+            30
+        );
+
+        if (woodPayment === 0) return false;
+
+        const stonePayment = removeResources(
+            simulation,
+            faction.id,
+            "stone",
+            10
+        );
+
+        if (stonePayment === 0) {
+            // Devolve a madeira se não for possível pagar a pedra.
+            const economy = faction.economy;
+            economy.wood += 30;
+            return false;
+        }
 
         simulation.warehouses.push({
             x: slot.x,

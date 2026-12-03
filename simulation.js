@@ -1,4 +1,6 @@
+
 import { CONFIG, PERSONALITIES, NAMES, WORLD_SIZES } from "./data.js";
+
 import {
     updateNeeds,
     makeDecision,
@@ -8,6 +10,7 @@ import {
     movePerson,
     depositResources
 } from "./simulation-behavior.js";
+
 import {
     yearlyUpdate,
     regrowResources,
@@ -16,6 +19,12 @@ import {
     getGroupCenter,
     createFaction
 } from "./simulation-social.js";
+
+import {
+    updateCities,
+    isRoadPosition
+} from "./simulation-cities.js";
+
 import { generateFinalReport } from "./simulation-report.js";
 
 function random(min, max) {
@@ -90,6 +99,9 @@ export class Simulation {
         this.warehouses = [];
         this.fruitPlants = [];
 
+        // Cidades, ruas e postes pertencem ao mundo.
+        this.cities = [];
+
         this.totalFruitTreesPlanted = 0;
         this.totalFruitHarvested = 0;
 
@@ -119,6 +131,7 @@ export class Simulation {
 
         this.nextId = 1;
         this.nextFactionId = 1;
+        this.nextCityId = 1;
 
         this.running = false;
         this.finished = false;
@@ -134,15 +147,19 @@ export class Simulation {
         this.maximumPopulation = this.population.length;
 
         this.addEvent("🌱 Uma nova civilização surgiu neste mundo.");
+
         this.addEvent(
             `👥 ${this.population.length} habitantes começaram uma nova vida.`
         );
+
         this.addEvent(
             `💧 Existem ${this.waterSources.length} fontes de água neste mundo.`
         );
+
         this.addEvent(
             `🗺️ O mundo possui dimensões de ${this.width} × ${this.height}.`
         );
+
         this.addEvent(
             `🎯 Limite populacional: ${this.settings.maximumPopulation} habitantes.`
         );
@@ -153,7 +170,6 @@ export class Simulation {
     // -----------------------------------------------------
 
     isPositionAvailable(x, y, radius = 0.35) {
-        // Impede que objetos sejam colocados nas bordas do mapa.
         if (
             x < radius + 0.5 ||
             y < radius + 0.5 ||
@@ -163,7 +179,12 @@ export class Simulation {
             return false;
         }
 
-        // Verifica se a posição está dentro de uma fonte de água.
+        // Não permite construções ou recursos sobre ruas.
+        if (isRoadPosition(this, x, y)) {
+            return false;
+        }
+
+        // Verifica fontes de água.
         for (const source of this.waterSources) {
             const waterRadiusX = source.radius * 1.3 + radius;
             const waterRadiusY = source.radius * 0.9 + radius;
@@ -176,7 +197,7 @@ export class Simulation {
             }
         }
 
-        // Verifica a distância em relação a objetos existentes.
+        // Verifica objetos existentes.
         const checkObjects = (objects, objectRadius) => {
             for (const object of objects) {
                 if (object.alive === false) continue;
@@ -221,7 +242,6 @@ export class Simulation {
             return null;
         }
 
-        // Tenta encontrar um espaço livre sem entrar em loop infinito.
         for (let attempt = 0; attempt < 100; attempt++) {
             const x = random(safeMinX, safeMaxX);
             const y = random(safeMinY, safeMaxY);
@@ -303,10 +323,9 @@ export class Simulation {
         );
 
         // Primeiro criamos a água.
-        // Assim, os outros recursos já sabem onde ela está.
         for (let i = 0; i < this.settings.waterSources; i++) {
             let position = null;
-            let radius = random(1.5, 2.5);
+            const radius = random(1.5, 2.5);
 
             for (let attempt = 0; attempt < 100; attempt++) {
                 const x = random(4, this.width - 4);
@@ -541,8 +560,10 @@ export class Simulation {
         }
 
         this.removeDead();
-        this.tryBuildHouse();
-        this.tryBuildWarehouse();
+
+        // As cidades administram suas próprias construções.
+        this.updateCities();
+
         this.checkPopulation();
     }
 
@@ -575,38 +596,21 @@ export class Simulation {
     }
 
     // -----------------------------------------------------
-    // CONSTRUÇÃO DE CASAS
+    // CIDADES E CONSTRUÇÕES
     // -----------------------------------------------------
 
+    updateCities() {
+        updateCities(this);
+    }
+
+    // Mantemos estes métodos para preservar compatibilidade
+    // com outras partes do projeto que possam chamá-los.
     tryBuildHouse() {
-        const living = this.population.length;
+        this.updateCities();
+    }
 
-        const capacity =
-            8 + this.houses.length * CONFIG.inhabitants.housePopulation;
-
-        if (
-            living > capacity &&
-            this.wood >= CONFIG.inhabitants.houseCost
-        ) {
-            const position = this.findAvailablePosition(
-                2,
-                this.width - 2,
-                2,
-                this.height - 2,
-                0.90
-            );
-
-            if (!position) return;
-
-            this.wood -= CONFIG.inhabitants.houseCost;
-
-            this.houses.push({
-                x: position.x,
-                y: position.y
-            });
-
-            this.addEvent("🏠 A comunidade construiu uma nova casa!");
-        }
+    tryBuildWarehouse() {
+        this.updateCities();
     }
 
     // -----------------------------------------------------
@@ -629,58 +633,6 @@ export class Simulation {
                 plant.growth = 3;
             }
         }
-    }
-
-    // -----------------------------------------------------
-    // CONSTRUÇÃO DE ARMAZÉNS
-    // -----------------------------------------------------
-
-    tryBuildWarehouse() {
-        const population = this.population.length;
-
-        if (population < 8) return;
-
-        const desiredWarehouses = Math.max(
-            1,
-            Math.floor(population / 25)
-        );
-
-        if (this.warehouses.length >= desiredWarehouses) return;
-        if (this.wood < 30 || this.stone < 10) return;
-
-        const centerX = this.population.reduce(
-            (sum, person) => sum + person.x,
-            0
-        ) / population;
-
-        const centerY = this.population.reduce(
-            (sum, person) => sum + person.y,
-            0
-        ) / population;
-
-        const position = this.findAvailablePosition(
-            Math.max(2, centerX - 3),
-            Math.min(this.width - 2, centerX + 3),
-            Math.max(2, centerY - 3),
-            Math.min(this.height - 2, centerY + 3),
-            1.05
-        );
-
-        if (!position) return;
-
-        this.wood -= 30;
-        this.stone -= 10;
-
-        this.warehouses.push({
-            x: position.x,
-            y: position.y,
-            capacity: 150,
-            createdYear: this.year
-        });
-
-        this.addEvent(
-            "🏚️ A comunidade construiu um armazém! Capacidade de armazenamento aumentada."
-        );
     }
 
     getFoodCapacity() {

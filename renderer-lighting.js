@@ -6,28 +6,23 @@ import { getSprite } from "./renderer-assets.js";
 // -----------------------------------------------------
 
 const DAY_CYCLE_DURATION = 120000;
+const DAY_CYCLE_START = performance.now();
 
-// Intensidade máxima do escurecimento noturno.
 const MAX_NIGHT_DARKNESS = 0.64;
 
-// O ciclo começa durante o dia.
-// Depois passa pelo pôr do sol, noite e amanhecer.
 function getDayNightState() {
     const now = performance.now();
 
     const cycleProgress =
-        (now % DAY_CYCLE_DURATION) / DAY_CYCLE_DURATION;
+        ((now - DAY_CYCLE_START) % DAY_CYCLE_DURATION) /
+        DAY_CYCLE_DURATION;
 
-    // 0 = dia
-    // 0.5 = noite
-    // 1 = próximo amanhecer
     const daylight = (
         Math.cos(cycleProgress * Math.PI * 2) + 1
     ) / 2;
 
     const night = 1 - daylight;
 
-    // O tom quente fica mais evidente no amanhecer e entardecer.
     const twilight = Math.max(
         0,
         1 - Math.abs(daylight - 0.5) * 2
@@ -39,80 +34,6 @@ function getDayNightState() {
         twilight,
         cycleProgress
     };
-}
-
-// -----------------------------------------------------
-// POSIÇÕES DOS POSTES
-// -----------------------------------------------------
-
-function isPositionNearWater(simulation, x, y) {
-    return simulation.waterSources.some(source => {
-        const dx = (x - source.x) / (source.radius * 1.3);
-        const dy = (y - source.y) / (source.radius * 0.9);
-
-        return dx * dx + dy * dy <= 1;
-    });
-}
-
-function isPositionNearObject(simulation, x, y) {
-    const objectGroups = [
-        simulation.trees,
-        simulation.bushes,
-        simulation.stones,
-        simulation.fruitPlants,
-        simulation.houses,
-        simulation.warehouses
-    ];
-
-    for (const objects of objectGroups) {
-        for (const object of objects) {
-            if (object.alive === false) continue;
-
-            const distance = Math.hypot(
-                x - object.x,
-                y - object.y
-            );
-
-            if (distance < 1.35) {
-                return true;
-            }
-        }
-    }
-
-    return false;
-}
-
-function createLampPositions(simulation) {
-    const positions = [];
-
-    // Distribuição regular pelo mapa.
-    // Os intervalos mantêm os postes organizados.
-    const horizontalSpacing = 12;
-    const verticalSpacing = 12;
-
-    for (
-        let y = 6;
-        y < simulation.height - 3;
-        y += verticalSpacing
-    ) {
-        for (
-            let x = 6;
-            x < simulation.width - 3;
-            x += horizontalSpacing
-        ) {
-            if (isPositionNearWater(simulation, x, y)) {
-                continue;
-            }
-
-            if (isPositionNearObject(simulation, x, y)) {
-                continue;
-            }
-
-            positions.push({ x, y });
-        }
-    }
-
-    return positions;
 }
 
 // -----------------------------------------------------
@@ -138,8 +59,6 @@ export function drawDayNight(renderer, layout) {
 
     ctx.save();
 
-    // Escurece somente a área do mapa.
-    // A interface ao redor do canvas não é afetada.
     if (state.night > 0.01) {
         ctx.fillStyle = `rgba(9, 16, 35, ${
             state.night * MAX_NIGHT_DARKNESS
@@ -153,7 +72,6 @@ export function drawDayNight(renderer, layout) {
         );
     }
 
-    // Tom quente suave durante o amanhecer e entardecer.
     if (state.twilight > 0.01) {
         ctx.fillStyle = `rgba(255, 139, 67, ${
             state.twilight * 0.075
@@ -216,6 +134,7 @@ function drawLampGlow(ctx, x, y, tileSize, intensity) {
     ctx.fillStyle = gradient;
 
     ctx.beginPath();
+
     ctx.arc(
         x,
         y - tileSize * 0.9,
@@ -255,49 +174,47 @@ export function drawLampPosts(renderer, layout) {
     const frameHeight = 34;
     const frameCount = 2;
 
-    // A animação fica mais evidente quando está escuro.
     const animationFrame = state.night > 0.12
         ? Math.floor(performance.now() / 420) % frameCount
         : 0;
 
-    const lampPositions = createLampPositions(simulation);
+    // Utiliza somente postes registrados nas cidades.
+    // Não recalcula nem sorteia novas posições.
+    for (const city of simulation.cities || []) {
+        for (const position of city.lampPosts) {
+            const x = offsetX + position.x * tileSize;
+            const y = offsetY + position.y * tileSize;
 
-    for (const position of lampPositions) {
-        const x = offsetX + position.x * tileSize;
-        const y = offsetY + position.y * tileSize;
+            drawLampGlow(
+                ctx,
+                x,
+                y,
+                tileSize,
+                state.night
+            );
 
-        // Luz quente projetada no chão.
-        drawLampGlow(
-            ctx,
-            x,
-            y,
-            tileSize,
-            state.night
-        );
+            const drawWidth = tileSize * 1.05;
+            const drawHeight = tileSize * 1.52;
 
-        const drawWidth = tileSize * 1.05;
-        const drawHeight = tileSize * 1.52;
+            ctx.save();
 
-        ctx.save();
+            ctx.imageSmoothingEnabled = false;
 
-        ctx.imageSmoothingEnabled = false;
+            ctx.globalAlpha = 0.88 + state.night * 0.12;
 
-        // Durante o dia, o poste permanece visível,
-        // mas com a iluminação apagada.
-        ctx.globalAlpha = 0.88 + state.night * 0.12;
+            ctx.drawImage(
+                lampImage,
+                animationFrame * frameWidth,
+                0,
+                frameWidth,
+                frameHeight,
+                x - drawWidth / 2,
+                y - drawHeight,
+                drawWidth,
+                drawHeight
+            );
 
-        ctx.drawImage(
-            lampImage,
-            animationFrame * frameWidth,
-            0,
-            frameWidth,
-            frameHeight,
-            x - drawWidth / 2,
-            y - drawHeight,
-            drawWidth,
-            drawHeight
-        );
-
-        ctx.restore();
+            ctx.restore();
+        }
     }
 }

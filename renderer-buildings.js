@@ -110,93 +110,22 @@ function drawChimneySmoke(ctx, x, y, tileSize, houseIndex) {
 }
 
 // -----------------------------------------------------
-// POSIÇÃO DA FOGUEIRA
+// FOGUEIRAS FIXAS DAS CIDADES
 // -----------------------------------------------------
 
-function findCampfirePosition(simulation) {
-    const referencePoints = simulation.houses.length > 0
-        ? simulation.houses
-        : simulation.population.filter(person => person.alive);
-
-    if (referencePoints.length === 0) return null;
-
-    const centerX = referencePoints.reduce(
-        (sum, item) => sum + item.x,
-        0
-    ) / referencePoints.length;
-
-    const centerY = referencePoints.reduce(
-        (sum, item) => sum + item.y,
-        0
-    ) / referencePoints.length;
-
-    const candidates = [
-        { x: centerX + 2.0, y: centerY + 1.2 },
-        { x: centerX - 2.0, y: centerY + 1.2 },
-        { x: centerX + 1.5, y: centerY - 2.0 },
-        { x: centerX - 1.5, y: centerY - 2.0 },
-        { x: centerX + 2.5, y: centerY },
-        { x: centerX - 2.5, y: centerY }
-    ];
-
-    for (const candidate of candidates) {
-        if (
-            candidate.x < 1 ||
-            candidate.y < 1 ||
-            candidate.x > simulation.width - 1 ||
-            candidate.y > simulation.height - 1
-        ) {
-            continue;
-        }
-
-        const insideWater = simulation.waterSources.some(source => {
-            const dx = (candidate.x - source.x) / (source.radius * 1.3);
-            const dy = (candidate.y - source.y) / (source.radius * 0.9);
-
-            return dx * dx + dy * dy <= 1;
-        });
-
-        if (insideWater) continue;
-
-        const nearObject = [
-            ...simulation.trees,
-            ...simulation.bushes,
-            ...simulation.stones,
-            ...simulation.fruitPlants,
-            ...simulation.houses,
-            ...simulation.warehouses
-        ].some(object => {
-            if (object.alive === false) return false;
-
-            return Math.hypot(
-                candidate.x - object.x,
-                candidate.y - object.y
-            ) < 1.25;
-        });
-
-        if (nearObject) continue;
-
-        return candidate;
-    }
-
-    return null;
-}
-
-// -----------------------------------------------------
-// FOGUEIRA ANIMADA
-// -----------------------------------------------------
-
-function drawCampfire(renderer, layout) {
-    const fire = getSprite("campfire");
-
-    if (!fire) return;
+function drawCampfire(ctx, fire, city, layout) {
+    if (!fire || !city) return;
 
     const { tileSize, offsetX, offsetY } = layout;
-    const simulation = renderer.simulation;
 
-    const position = findCampfirePosition(simulation);
+    // A fogueira fica sempre no mesmo ponto relativo
+    // ao centro da cidade. Não depende dos habitantes.
+    // O deslocamento evita colocá-la diretamente sobre as ruas.
+    const positionX = city.centerX + 1.25;
+    const positionY = city.centerY + 1.25;
 
-    if (!position) return;
+    const x = offsetX + positionX * tileSize;
+    const y = offsetY + positionY * tileSize;
 
     const frameWidth = 24;
     const frameHeight = 26;
@@ -204,52 +133,46 @@ function drawCampfire(renderer, layout) {
 
     const animationSpeed = 125;
 
+    // Cada cidade recebe uma pequena diferença na animação,
+    // mas a posição da fogueira permanece fixa.
     const frame = Math.floor(
-        performance.now() / animationSpeed
+        performance.now() / animationSpeed + city.id * 1.3
     ) % frameCount;
-
-    const x = offsetX + position.x * tileSize;
-    const y = offsetY + position.y * tileSize;
 
     const drawWidth = tileSize * 0.92;
     const drawHeight = tileSize * 1.02;
 
-    ctxDrawCampfire(
-        renderer.ctx,
-        fire,
-        frame,
-        frameWidth,
-        frameHeight,
-        x,
-        y,
-        drawWidth,
-        drawHeight
-    );
-}
-
-function ctxDrawCampfire(
-    ctx,
-    image,
-    frame,
-    frameWidth,
-    frameHeight,
-    x,
-    y,
-    drawWidth,
-    drawHeight
-) {
     ctx.save();
 
+    // Sombra no chão.
+    ctx.fillStyle = "#00000035";
+
+    ctx.beginPath();
+
+    ctx.ellipse(
+        x,
+        y + tileSize * 0.04,
+        tileSize * 0.38,
+        tileSize * 0.15,
+        0,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.fill();
+
+    // Brilho quente ao redor da chama.
     const glow = ctx.createRadialGradient(
         x,
         y - drawHeight * 0.35,
         1,
         x,
         y - drawHeight * 0.35,
-        drawWidth * 0.85
+        drawWidth * 0.95
     );
 
-    glow.addColorStop(0, "#ffb34755");
+    glow.addColorStop(0, "#ffb34766");
+    glow.addColorStop(0.45, "#ff8c0030");
     glow.addColorStop(1, "#ff8c0000");
 
     ctx.fillStyle = glow;
@@ -259,8 +182,8 @@ function ctxDrawCampfire(
     ctx.ellipse(
         x,
         y - drawHeight * 0.35,
-        drawWidth * 0.85,
-        drawHeight * 0.55,
+        drawWidth * 0.95,
+        drawHeight * 0.58,
         0,
         0,
         Math.PI * 2
@@ -268,10 +191,11 @@ function ctxDrawCampfire(
 
     ctx.fill();
 
+    // Anima somente o sprite da chama.
     ctx.imageSmoothingEnabled = false;
 
     ctx.drawImage(
-        image,
+        fire,
         frame * frameWidth,
         0,
         frameWidth,
@@ -283,6 +207,19 @@ function ctxDrawCampfire(
     );
 
     ctx.restore();
+}
+
+function drawCityCampfires(renderer, layout) {
+    const fire = getSprite("campfire");
+
+    if (!fire) return;
+
+    const ctx = renderer.ctx;
+    const cities = renderer.simulation.cities || [];
+
+    for (const city of cities) {
+        drawCampfire(ctx, fire, city, layout);
+    }
 }
 
 // -----------------------------------------------------
@@ -359,7 +296,9 @@ export function drawHouses(renderer, layout) {
         houseIndex++;
     }
 
-    drawCampfire(renderer, layout);
+    // As fogueiras são desenhadas depois das casas,
+    // mas ficam sempre presas às posições das cidades.
+    drawCityCampfires(renderer, layout);
 }
 
 // -----------------------------------------------------
@@ -435,10 +374,7 @@ export function drawWarehouses(renderer, layout) {
             tileSize * 0.48
         );
 
-        // O nome ARMAZÉM foi removido.
-        // A construção continua identificada visualmente
-        // pelo próprio sprite e pelos itens armazenados.
-
+        // O nome ARMAZÉM permanece removido.
         ctx.restore();
     }
 }

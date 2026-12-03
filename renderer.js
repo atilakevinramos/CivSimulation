@@ -5,6 +5,10 @@ import {
 } from "./renderer-terrain.js";
 
 import {
+    drawCityRoads
+} from "./renderer-cities.js";
+
+import {
     drawResources as renderResources,
     drawFruitPlants as renderFruitPlants
 } from "./renderer-resources.js";
@@ -225,6 +229,10 @@ export class WorldRenderer {
         }
 
         const layout = this.getMapLayout();
+
+        // RUAS DAS CIDADES.
+        // Precisam ficar sobre o terreno e abaixo dos demais objetos.
+        drawCityRoads(this, layout);
 
         // Elementos do mundo.
         this.drawWater(layout);

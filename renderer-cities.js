@@ -1,55 +1,119 @@
 
 import { getSprite } from "./renderer-assets.js";
 
-function drawRoadTile(ctx, ground, x, y, tileSize, variation) {
-    // Reutiliza uma textura do terreno como base da rua.
-    if (ground) {
-        ctx.drawImage(
-            ground,
-            0,
-            0,
-            16,
-            16,
+// Verifica se existe uma rua em determinada posição.
+function hasRoad(roadPositions, x, y) {
+    return roadPositions.has(`${x},${y}`);
+}
+
+// Desenha uma parte conectada da rua.
+// As extensões laterais fazem os caminhos se encontrarem
+// sem deixar espaços nos cruzamentos.
+function drawRoadShape(ctx, x, y, tileSize, roadPositions, road, width, color) {
+    const centerX = x + tileSize / 2;
+    const centerY = y + tileSize / 2;
+    const halfWidth = width / 2;
+
+    ctx.fillStyle = color;
+
+    // Centro do caminho.
+    ctx.fillRect(
+        centerX - halfWidth,
+        centerY - halfWidth,
+        width,
+        width
+    );
+
+    // Conexões com os tiles vizinhos.
+    if (hasRoad(roadPositions, road.x - 1, road.y)) {
+        ctx.fillRect(
             x,
-            y,
-            tileSize + 0.5,
-            tileSize + 0.5
+            centerY - halfWidth,
+            tileSize / 2 + 1,
+            width
         );
-    } else {
-        ctx.fillStyle = "#8b704d";
-        ctx.fillRect(x, y, tileSize + 0.5, tileSize + 0.5);
     }
 
-    // Tonalidade de terra aplicada sobre a textura original.
-    ctx.fillStyle = "rgba(112, 79, 48, 0.78)";
-    ctx.fillRect(x, y, tileSize + 0.5, tileSize + 0.5);
+    if (hasRoad(roadPositions, road.x + 1, road.y)) {
+        ctx.fillRect(
+            centerX,
+            centerY - halfWidth,
+            tileSize / 2 + 1,
+            width
+        );
+    }
 
-    // Pequenos detalhes para dar aparência de caminho de terra.
-    const speckSize = Math.max(1, tileSize * 0.055);
+    if (hasRoad(roadPositions, road.x, road.y - 1)) {
+        ctx.fillRect(
+            centerX - halfWidth,
+            y,
+            width,
+            tileSize / 2 + 1
+        );
+    }
 
-    ctx.fillStyle = "#d0ad7c55";
+    if (hasRoad(roadPositions, road.x, road.y + 1)) {
+        ctx.fillRect(
+            centerX - halfWidth,
+            centerY,
+            width,
+            tileSize / 2 + 1
+        );
+    }
+}
 
-    ctx.fillRect(
-        x + tileSize * (0.2 + variation * 0.025),
-        y + tileSize * 0.28,
-        speckSize,
-        speckSize
+function drawRoadTile(ctx, x, y, tileSize, roadPositions, road, index) {
+    // Faixa externa: borda escura de terra compactada.
+    const outerWidth = tileSize * 0.76;
+
+    drawRoadShape(
+        ctx,
+        x,
+        y,
+        tileSize,
+        roadPositions,
+        road,
+        outerWidth,
+        "#62472f"
     );
 
-    ctx.fillRect(
-        x + tileSize * 0.68,
-        y + tileSize * 0.72,
-        speckSize,
-        speckSize
+    // Faixa interna: terra mais clara.
+    const innerWidth = tileSize * 0.62;
+
+    drawRoadShape(
+        ctx,
+        x,
+        y,
+        tileSize,
+        roadPositions,
+        road,
+        innerWidth,
+        "#98764f"
     );
 
-    ctx.fillStyle = "#4e382c33";
+    // Variação discreta para a rua não parecer uma faixa lisa.
+    const seed = Math.abs(
+        (road.x * 17 + road.y * 31 + index * 13) % 7
+    );
+
+    const detailSize = Math.max(1, tileSize * 0.045);
+
+    ctx.fillStyle = "#d5b58a88";
 
     ctx.fillRect(
-        x + tileSize * 0.42,
-        y + tileSize * 0.58,
-        speckSize,
-        speckSize
+        x + tileSize * (0.30 + seed * 0.025),
+        y + tileSize * 0.35,
+        detailSize,
+        detailSize
+    );
+
+    ctx.fillStyle = "#513a2b77";
+
+    ctx.fillRect(
+        x + tileSize * 0.61,
+        y + tileSize * (0.56 + seed * 0.015),
+        detailSize,
+        detailSize
     );
 }
 
@@ -57,44 +121,47 @@ export function drawCityRoads(renderer, layout) {
     const simulation = renderer.simulation;
     const ctx = renderer.ctx;
 
-    const {
-        tileSize,
-        offsetX,
-        offsetY
-    } = layout;
-
-    const ground = getSprite("ground");
+    const { tileSize, offsetX, offsetY } = layout;
 
     for (const city of simulation.cities || []) {
+        if (!city.roads || city.roads.length === 0) continue;
+
         ctx.save();
 
-        // Primeiro desenha o território da cidade.
+        // Cria um índice para localizar rapidamente
+        // as ruas vizinhas de cada trecho.
+        const roadPositions = new Set(
+            city.roads.map(road => `${road.x},${road.y}`)
+        );
+
+        // Limite territorial da cidade.
         const faction = simulation.factions.find(item =>
             item.id === city.factionId
         );
 
         if (faction) {
-            const territorySize = CITY_TERRITORY_SIZE(tileSize);
-
             ctx.strokeStyle = faction.color;
-            ctx.globalAlpha = 0.32;
-            ctx.lineWidth = Math.max(1, tileSize * 0.055);
+            ctx.globalAlpha = 0.30;
+            ctx.lineWidth = Math.max(1, tileSize * 0.045);
+
             ctx.setLineDash([
                 tileSize * 0.35,
-                tileSize * 0.28
+                tileSize * 0.30
             ]);
 
             ctx.strokeRect(
                 offsetX + (city.centerX - 7) * tileSize,
                 offsetY + (city.centerY - 7) * tileSize,
-                territorySize,
-                territorySize
+                tileSize * 14,
+                tileSize * 14
             );
 
             ctx.setLineDash([]);
+            ctx.globalAlpha = 1;
         }
 
-        // Depois desenha todas as ruas permanentes.
+        // Desenha primeiro as bordas e depois o interior
+        // de cada trecho, mantendo as ruas conectadas.
         for (let index = 0; index < city.roads.length; index++) {
             const road = city.roads[index];
 
@@ -103,18 +170,15 @@ export function drawCityRoads(renderer, layout) {
 
             drawRoadTile(
                 ctx,
-                ground,
                 x,
                 y,
                 tileSize,
-                index % 4
+                roadPositions,
+                road,
+                index
             );
         }
 
         ctx.restore();
     }
-}
-
-function CITY_TERRITORY_SIZE(tileSize) {
-    return tileSize * 14;
 }

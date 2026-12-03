@@ -1,4 +1,3 @@
-
 import {
     drawTerrainCache as renderTerrainCache,
     drawWater as renderWater
@@ -26,6 +25,9 @@ export class WorldRenderer {
         this.ctx = canvas.getContext("2d");
         this.simulation = simulation;
 
+        // Zoom inicial: 100%.
+        this.zoom = 1;
+
         this.terrainCanvas = document.createElement("canvas");
         this.terrainCtx = this.terrainCanvas.getContext("2d");
 
@@ -35,6 +37,23 @@ export class WorldRenderer {
             this.drawTerrainCache();
             this.drawWorld(0);
         });
+    }
+
+    // -----------------------------------------------------
+    // CONTROLE DE ZOOM
+    // -----------------------------------------------------
+
+    setZoom(value) {
+        // Limita o zoom entre 50% e 300%.
+        this.zoom = Math.max(0.5, Math.min(3, value));
+
+        this.drawWorld(0);
+
+        return this.zoom;
+    }
+
+    getZoomPercentage() {
+        return Math.round(this.zoom * 100);
     }
 
     getMapLayout() {
@@ -99,7 +118,16 @@ export class WorldRenderer {
 
         if (!width || !height) return;
 
+        // Limpa a tela antes de aplicar o zoom.
         this.ctx.clearRect(0, 0, width, height);
+
+        // O zoom é aplicado somente à renderização.
+        // A simulação continua usando as coordenadas originais.
+        this.ctx.save();
+
+        this.ctx.translate(width / 2, height / 2);
+        this.ctx.scale(this.zoom, this.zoom);
+        this.ctx.translate(-width / 2, -height / 2);
 
         // O terreno não precisa ser redesenhado a cada quadro.
         if (this.terrainCanvas.width > 0) {
@@ -114,6 +142,8 @@ export class WorldRenderer {
         this.drawHouses(layout);
         this.drawWarehouses(layout);
         this.drawInhabitants(layout, interpolation);
+
+        this.ctx.restore();
     }
 
     // -----------------------------------------------------

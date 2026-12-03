@@ -1,4 +1,3 @@
-
 import { CONFIG, WORLD_SIZES } from "./data.js";
 import { Simulation } from "./simulation.js";
 import { WorldRenderer } from "./renderer.js";
@@ -62,6 +61,123 @@ const elements = {
 
     log: document.getElementById("event-log")
 };
+
+// -----------------------------------------------------
+// CONTROLES DE ZOOM
+// -----------------------------------------------------
+
+function createZoomControls() {
+    const worldFrame = document.querySelector(".world-frame");
+
+    const container = document.createElement("div");
+
+    container.style.position = "absolute";
+    container.style.top = "12px";
+    container.style.right = "12px";
+    container.style.zIndex = "3";
+    container.style.display = "flex";
+    container.style.alignItems = "center";
+    container.style.gap = "5px";
+    container.style.padding = "6px";
+    container.style.border = "1px solid #526d57";
+    container.style.borderRadius = "9px";
+    container.style.background = "#14231ddd";
+    container.style.boxShadow = "0 4px 12px #00000055";
+
+    function createButton(label, title) {
+        const button = document.createElement("button");
+
+        button.type = "button";
+        button.textContent = label;
+        button.title = title;
+
+        button.style.width = "32px";
+        button.style.height = "30px";
+        button.style.padding = "0";
+        button.style.border = "1px solid #526d57";
+        button.style.borderRadius = "6px";
+        button.style.background = "#2b4031";
+        button.style.color = "#e8eee9";
+        button.style.fontSize = "18px";
+        button.style.fontWeight = "bold";
+        button.style.cursor = "pointer";
+
+        button.addEventListener("mouseenter", () => {
+            button.style.background = "#456348";
+        });
+
+        button.addEventListener("mouseleave", () => {
+            button.style.background = "#2b4031";
+        });
+
+        return button;
+    }
+
+    const zoomOutButton = createButton("−", "Diminuir zoom");
+    const zoomInButton = createButton("+", "Aumentar zoom");
+    const resetButton = createButton("↺", "Voltar ao zoom original");
+
+    const percentage = document.createElement("span");
+
+    percentage.style.minWidth = "48px";
+    percentage.style.textAlign = "center";
+    percentage.style.color = "#e8eee9";
+    percentage.style.fontSize = "11px";
+    percentage.style.fontWeight = "bold";
+
+    function updateZoomControls() {
+        percentage.textContent = `${renderer.getZoomPercentage()}%`;
+
+        zoomOutButton.disabled = renderer.zoom <= 0.5;
+        zoomInButton.disabled = renderer.zoom >= 3;
+
+        zoomOutButton.style.opacity = zoomOutButton.disabled ? "0.4" : "1";
+        zoomInButton.style.opacity = zoomInButton.disabled ? "0.4" : "1";
+    }
+
+    zoomOutButton.addEventListener("click", () => {
+        renderer.setZoom(renderer.zoom - 0.25);
+        updateZoomControls();
+    });
+
+    zoomInButton.addEventListener("click", () => {
+        renderer.setZoom(renderer.zoom + 0.25);
+        updateZoomControls();
+    });
+
+    resetButton.addEventListener("click", () => {
+        renderer.setZoom(1);
+        updateZoomControls();
+    });
+
+    container.append(
+        zoomOutButton,
+        percentage,
+        zoomInButton,
+        resetButton
+    );
+
+    worldFrame.appendChild(container);
+
+    // Zoom pela rodinha do mouse.
+    canvas.addEventListener("wheel", event => {
+        event.preventDefault();
+
+        const step = 0.15;
+
+        if (event.deltaY < 0) {
+            renderer.setZoom(renderer.zoom + step);
+        } else {
+            renderer.setZoom(renderer.zoom - step);
+        }
+
+        updateZoomControls();
+    }, { passive: false });
+
+    updateZoomControls();
+}
+
+createZoomControls();
 
 // -----------------------------------------------------
 // SELETOR DE TAMANHO DO MAPA

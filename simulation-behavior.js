@@ -1,4 +1,3 @@
-
 import { CONFIG } from "./data.js";
 
 function random(min, max) {
@@ -18,13 +17,6 @@ function shuffle(array) {
 
 /*
  * DISTRIBUIÇÃO DINÂMICA DE TRABALHO
- *
- * Os habitantes mudam de profissão conforme:
- * - Quantidade de comida disponível.
- * - Tamanho da população.
- * - Necessidades de madeira e pedra.
- *
- * As profissões não são permanentes.
  */
 function updateWorkforce(simulation) {
     const living = simulation.population.filter(person => person.alive);
@@ -44,15 +36,19 @@ function updateWorkforce(simulation) {
     simulation.lastWorkforceUpdate = simulation.tick;
     simulation.lastWorkforcePopulation = living.length;
 
-    // A comunidade tenta manter quatro unidades de comida por habitante.
     simulation.foodReserveTarget = living.length * 4;
 
-    const foodPerPerson = simulation.food / living.length;
+    const carriedFood = living.reduce(
+        (total, person) => total + person.inventory.food,
+        0
+    );
+
+    const foodPerPerson =
+        (simulation.food + carriedFood) / living.length;
 
     let foodShare;
     let woodShare;
 
-    // Quanto menor o estoque, mais trabalhadores buscam alimentos.
     if (foodPerPerson < 0.75) {
         foodShare = 0.80;
         woodShare = 0.10;
@@ -80,13 +76,24 @@ function updateWorkforce(simulation) {
         Math.max(1, Math.round(workers.length * foodShare))
     );
 
+    const farmerWorkers = living.length >= 8
+        ? Math.min(
+            foodWorkers,
+            Math.max(1, Math.round(foodWorkers * 0.25))
+        )
+        : 0;
+
+    const collectorWorkers = foodWorkers - farmerWorkers;
+
     const woodWorkers = Math.min(
         workers.length - foodWorkers,
         Math.round(workers.length * woodShare)
     );
 
     workers.forEach((person, index) => {
-        if (index < foodWorkers) {
+        if (index < farmerWorkers) {
+            person.profession = "Agricultor";
+        } else if (index < farmerWorkers + collectorWorkers) {
             person.profession = "Coletor de alimentos";
         } else if (index < foodWorkers + woodWorkers) {
             person.profession = "Lenhador";
@@ -94,6 +101,21 @@ function updateWorkforce(simulation) {
             person.profession = "Minerador";
         }
     });
+
+    // Cada facção com pelo menos quatro integrantes tenta manter
+    // ao menos um agricultor entre seus membros.
+    for (const faction of simulation.factions) {
+        const members = living.filter(person =>
+            person.factionId === faction.id
+        );
+
+        if (
+            members.length >= 4 &&
+            !members.some(person => person.profession === "Agricultor")
+        ) {
+            shuffle(members)[0].profession = "Agricultor";
+        }
+    }
 }
 
 /*
@@ -185,7 +207,6 @@ export function makeDecision(simulation, person) {
             return;
         }
 
-        // Se não existe comida armazenada, procura alimentos no mapa.
         simulation.findResource(
             person,
             simulation.bushes,
@@ -214,10 +235,14 @@ export function makeDecision(simulation, person) {
     }
 
     // Recursos carregados são levados ao estoque comunitário.
+    // Agora até pequenas quantidades de alimento podem ser entregues.
+    const hasFoodStorageSpace =
+        simulation.food < simulation.getFoodCapacity();
+
     if (
         person.inventory.wood >= 3 ||
         person.inventory.stone >= 3 ||
-        person.inventory.food >= 3
+        (person.inventory.food > 0 && hasFoodStorageSpace)
     ) {
         simulation.depositResources(person);
         return;
@@ -227,16 +252,31 @@ export function makeDecision(simulation, person) {
         inhabitant => inhabitant.alive
     ).length;
 
-    const foodReserveTarget = population * 4;
+    // Considera também a comida que os habitantes estão carregando.
+    const carriedFood = simulation.population.reduce(
+        (total, inhabitant) =>
+            total + (inhabitant.alive ? inhabitant.inventory.food : 0),
+        0
+    );
+
+    const foodReserveTarget = Math.min(
+        population * 4,
+        simulation.getFoodCapacity()
+    );
+
     const criticalFoodLevel = population * 0.75;
 
     /*
      * CRISE ALIMENTAR
      *
-     * Quando o estoque fica extremamente baixo,
-     * todos os trabalhadores disponíveis priorizam comida.
+     * Quando a comida fica extremamente baixa,
+     * os trabalhadores que não são agricultores
+     * priorizam a coleta de alimentos naturais.
      */
-    if (simulation.food < criticalFoodLevel) {
+    if (
+        simulation.food + carriedFood < criticalFoodLevel &&
+        person.profession !== "Agricultor"
+    ) {
         simulation.findResource(
             person,
             simulation.bushes,
@@ -248,14 +288,19 @@ export function makeDecision(simulation, person) {
     }
 
     /*
+     * AGRICULTURA
+     */
+    if (person.profession === "Agricultor") {
+        workFarm(simulation, person);
+        return;
+    }
+
+    /*
      * RESERVA DE SOBREVIVÊNCIA
-     *
-     * Os coletores continuam buscando comida enquanto
-     * o estoque não atingir a reserva da comunidade.
      */
     if (
         person.profession === "Coletor de alimentos" &&
-        simulation.food < foodReserveTarget
+        simulation.food + carriedFood < foodReserveTarget
     ) {
         simulation.findResource(
             person,
@@ -303,8 +348,6 @@ export function makeDecision(simulation, person) {
 
     /*
      * QUANDO A RESERVA DE COMIDA ESTÁ COMPLETA
-     *
-     * Os coletores podem ajudar a comunidade com outros recursos.
      */
     if (person.profession === "Coletor de alimentos") {
         if (simulation.wood < population * 5) {
@@ -330,11 +373,8 @@ export function makeDecision(simulation, person) {
 
     /*
      * PLANO ALTERNATIVO
-     *
-     * Caso o estoque de determinado recurso já esteja
-     * suficientemente abastecido, o habitante ajuda em outra tarefa.
      */
-    if (simulation.food < foodReserveTarget) {
+    if (simulation.food + carriedFood < foodReserveTarget) {
         simulation.findResource(
             person,
             simulation.bushes,
@@ -364,11 +404,144 @@ export function makeDecision(simulation, person) {
         return;
     }
 
-    // Se os estoques estão abastecidos, o habitante explora o mundo.
     person.action = "Explorando";
     person.targetX = random(1, simulation.width - 1);
     person.targetY = random(1, simulation.height - 1);
     person.actionTimer = 2;
+}
+
+/*
+ * AGRICULTURA
+ */
+function workFarm(simulation, person) {
+    // Se o estoque já está cheio, o agricultor aguarda
+    // até que a comunidade consuma parte dos alimentos.
+    const carriedFood = simulation.population.reduce(
+        (total, inhabitant) =>
+            total + (inhabitant.alive ? inhabitant.inventory.food : 0),
+        0
+    );
+
+    if (simulation.food + carriedFood >= simulation.getFoodCapacity()) {
+        person.action = "Aguardando espaço no armazém";
+        person.actionTimer = 3;
+        return;
+    }
+
+    // Procura uma árvore frutífera pronta para a colheita.
+    const availablePlants = simulation.fruitPlants.filter(plant =>
+        plant.alive && plant.fruit > 0
+    );
+
+    let nearestPlant = null;
+    let nearestDistanceSquared = Infinity;
+
+    for (const plant of availablePlants) {
+        const dx = person.x - plant.x;
+        const dy = person.y - plant.y;
+        const distanceSquared = dx * dx + dy * dy;
+
+        if (distanceSquared < nearestDistanceSquared) {
+            nearestDistanceSquared = distanceSquared;
+            nearestPlant = plant;
+        }
+    }
+
+    // Se encontrou uma árvore com frutas, vai até ela.
+    if (nearestPlant) {
+        person.targetX = nearestPlant.x;
+        person.targetY = nearestPlant.y;
+        person.action = "Colhendo frutas";
+
+        if (nearestDistanceSquared < 0.64) {
+            person.inventory.food += nearestPlant.fruit;
+
+            nearestPlant.fruit = 0;
+            nearestPlant.growth = 0;
+
+            simulation.totalFruitHarvested++;
+
+            person.action = "Colheita realizada";
+            person.actionTimer = 2;
+        }
+
+        return;
+    }
+
+    // Calcula quantas plantações a facção ou comunidade precisa.
+    const factionMembers = simulation.population.filter(inhabitant =>
+        inhabitant.alive &&
+        inhabitant.factionId === person.factionId
+    );
+
+    const factionPopulation = Math.max(1, factionMembers.length);
+
+    const existingPlants = simulation.fruitPlants.filter(plant =>
+        plant.alive &&
+        plant.factionId === person.factionId
+    ).length;
+
+    const desiredPlants = Math.max(
+        2,
+        Math.ceil(factionPopulation * 0.35)
+    );
+
+    // Se faltam árvores frutíferas, o agricultor planta uma nova.
+    if (existingPlants < desiredPlants) {
+        if (
+            typeof person.farmTargetX !== "number" ||
+            typeof person.farmTargetY !== "number"
+        ) {
+            person.farmTargetX = random(2, simulation.width - 2);
+            person.farmTargetY = random(2, simulation.height - 2);
+        }
+
+        person.targetX = person.farmTargetX;
+        person.targetY = person.farmTargetY;
+        person.action = "Preparando plantação";
+
+        const distance = Math.hypot(
+            person.x - person.farmTargetX,
+            person.y - person.farmTargetY
+        );
+
+        if (distance < 0.8) {
+            simulation.fruitPlants.push({
+                x: person.x,
+                y: person.y,
+                growth: 0,
+                fruit: 0,
+                alive: true,
+                factionId: person.factionId,
+                plantedYear: simulation.year
+            });
+
+            simulation.totalFruitTreesPlanted++;
+
+            delete person.farmTargetX;
+            delete person.farmTargetY;
+
+            person.action = "Plantando árvore frutífera";
+            person.actionTimer = 3;
+
+            if (simulation.totalFruitTreesPlanted <= 8) {
+                simulation.addEvent(
+                    `🌱 ${person.name} plantou uma árvore frutífera.`
+                );
+            }
+        }
+
+        return;
+    }
+
+    // Enquanto as plantações amadurecem, o agricultor
+    // também pode ajudar na coleta de alimentos naturais.
+    simulation.findResource(
+        person,
+        simulation.bushes,
+        "food",
+        "Aguardando frutos / coletando alimentos"
+    );
 }
 
 /*
@@ -529,13 +702,27 @@ export function movePerson(simulation, person) {
  */
 export function depositResources(simulation, person) {
     simulation.wood += person.inventory.wood;
-    simulation.food += person.inventory.food;
     simulation.stone += person.inventory.stone;
 
+    const availableFoodSpace = Math.max(
+        0,
+        simulation.getFoodCapacity() - simulation.food
+    );
+
+    const foodToStore = Math.min(
+        person.inventory.food,
+        availableFoodSpace
+    );
+
+    simulation.food += foodToStore;
+    person.inventory.food -= foodToStore;
+
     person.inventory.wood = 0;
-    person.inventory.food = 0;
     person.inventory.stone = 0;
 
-    person.action = "Armazenando recursos";
+    person.action = person.inventory.food > 0
+        ? "Armazém cheio"
+        : "Armazenando recursos";
+
     person.actionTimer = 1;
 }

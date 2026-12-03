@@ -132,7 +132,9 @@ export class WorldRenderer {
 
         this.drawWater(layout);
         this.drawResources(layout);
+        this.drawFruitPlants(layout);
         this.drawHouses(layout);
+        this.drawWarehouses(layout);
         this.drawInhabitants(layout, interpolation);
     }
 
@@ -491,6 +493,166 @@ export class WorldRenderer {
                 size * 0.10,
                 size * 0.10
             );
+
+            ctx.restore();
+        }
+    }
+
+    // -----------------------------------------------------
+    // ÁRVORES FRUTÍFERAS CULTIVADAS
+    // -----------------------------------------------------
+
+    drawFruitPlants(layout) {
+        const { tileSize, offsetX, offsetY } = layout;
+        const ctx = this.ctx;
+
+        for (const plant of this.simulation.fruitPlants) {
+            if (!plant.alive) continue;
+
+            const x = offsetX + plant.x * tileSize;
+            const y = offsetY + plant.y * tileSize;
+            const size = tileSize * 0.42;
+
+            ctx.save();
+
+            ctx.fillStyle = "#00000030";
+            ctx.beginPath();
+            ctx.ellipse(
+                x,
+                y + size * 0.75,
+                size * 0.9,
+                size * 0.28,
+                0,
+                0,
+                Math.PI * 2
+            );
+            ctx.fill();
+
+            ctx.fillStyle = "#765039";
+            ctx.fillRect(
+                x - size * 0.10,
+                y - size * 0.05,
+                size * 0.20,
+                size * 0.85
+            );
+
+            ctx.fillStyle = plant.fruit > 0 ? "#4f8b3e" : "#47783a";
+            ctx.beginPath();
+            ctx.arc(
+                x,
+                y - size * 0.20,
+                size * 0.62,
+                0,
+                Math.PI * 2
+            );
+            ctx.fill();
+
+            ctx.fillStyle = "#78a94f";
+            ctx.beginPath();
+            ctx.arc(
+                x - size * 0.18,
+                y - size * 0.32,
+                size * 0.34,
+                0,
+                Math.PI * 2
+            );
+            ctx.fill();
+
+            // Frutas vermelhas indicam que a árvore está pronta para colher.
+            if (plant.fruit > 0) {
+                ctx.fillStyle = "#d95d52";
+
+                for (const [fruitX, fruitY] of [
+                    [-0.22, -0.18],
+                    [0.18, -0.28],
+                    [0.25, 0.02]
+                ]) {
+                    ctx.beginPath();
+                    ctx.arc(
+                        x + size * fruitX,
+                        y + size * fruitY,
+                        Math.max(1.5, size * 0.10),
+                        0,
+                        Math.PI * 2
+                    );
+                    ctx.fill();
+                }
+            }
+
+            ctx.restore();
+        }
+    }
+
+    // -----------------------------------------------------
+    // ARMAZÉNS
+    // -----------------------------------------------------
+
+    drawWarehouses(layout) {
+        const { tileSize, offsetX, offsetY } = layout;
+        const ctx = this.ctx;
+
+        for (const warehouse of this.simulation.warehouses) {
+            const x = offsetX + warehouse.x * tileSize;
+            const y = offsetY + warehouse.y * tileSize;
+            const size = tileSize * 1.15;
+
+            ctx.save();
+
+            // Sombra.
+            ctx.fillStyle = "#00000040";
+            ctx.beginPath();
+            ctx.ellipse(
+                x,
+                y + size * 0.34,
+                size * 0.68,
+                size * 0.22,
+                0,
+                0,
+                Math.PI * 2
+            );
+            ctx.fill();
+
+            // Paredes.
+            ctx.fillStyle = "#9a7549";
+            ctx.fillRect(
+                x - size * 0.48,
+                y - size * 0.02,
+                size * 0.96,
+                size * 0.48
+            );
+
+            // Telhado.
+            ctx.fillStyle = "#65452f";
+            ctx.beginPath();
+            ctx.moveTo(x - size * 0.58, y);
+            ctx.lineTo(x, y - size * 0.56);
+            ctx.lineTo(x + size * 0.58, y);
+            ctx.closePath();
+            ctx.fill();
+
+            // Porta.
+            ctx.fillStyle = "#d6b477";
+            ctx.fillRect(
+                x - size * 0.15,
+                y + size * 0.17,
+                size * 0.30,
+                size * 0.29
+            );
+
+            ctx.fillStyle = "#4a3326";
+            ctx.fillRect(
+                x - size * 0.07,
+                y + size * 0.24,
+                size * 0.14,
+                size * 0.22
+            );
+
+            // Identificação.
+            ctx.fillStyle = "#f0d28a";
+            ctx.font = `bold ${Math.max(7, tileSize * 0.28)}px Arial`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "bottom";
+            ctx.fillText("ARMAZÉM", x, y - size * 0.62);
 
             ctx.restore();
         }

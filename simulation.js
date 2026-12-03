@@ -1,4 +1,3 @@
-
 import { CONFIG, PERSONALITIES, NAMES, WORLD_SIZES } from "./data.js";
 import {
     updateNeeds,
@@ -86,6 +85,15 @@ export class Simulation {
         this.stones = [];
         this.waterSources = [];
         this.houses = [];
+
+        // Novas construções e plantações.
+        this.warehouses = [];
+        this.fruitPlants = [];
+
+        // Estatísticas da agricultura.
+        this.totalFruitTreesPlanted = 0;
+        this.totalFruitHarvested = 0;
+
         this.factions = [];
         this.events = [];
 
@@ -304,6 +312,8 @@ export class Simulation {
                 Math.floor(Math.random() * PERSONALITIES.length)
             ],
 
+            profession: null,
+
             inventory: {
                 food: 0,
                 wood: 0,
@@ -358,6 +368,7 @@ export class Simulation {
 
         this.removeDead();
         this.tryBuildHouse();
+        this.tryBuildWarehouse();
         this.checkPopulation();
     }
 
@@ -412,6 +423,70 @@ export class Simulation {
 
     yearlyUpdate() {
         yearlyUpdate(this);
+        this.updateFruitPlants();
+    }
+
+    updateFruitPlants() {
+        for (const plant of this.fruitPlants) {
+            if (!plant.alive || plant.fruit > 0) continue;
+
+            plant.growth += 1;
+
+            if (plant.growth >= 3) {
+                plant.fruit = 8;
+                plant.growth = 3;
+            }
+        }
+    }
+
+    tryBuildWarehouse() {
+        const population = this.population.length;
+
+        if (population < 8) return;
+
+        const desiredWarehouses = Math.max(
+            1,
+            Math.floor(population / 25)
+        );
+
+        if (this.warehouses.length >= desiredWarehouses) return;
+        if (this.wood < 30 || this.stone < 10) return;
+
+        this.wood -= 30;
+        this.stone -= 10;
+
+        const centerX = this.population.reduce(
+            (sum, person) => sum + person.x,
+            0
+        ) / population;
+
+        const centerY = this.population.reduce(
+            (sum, person) => sum + person.y,
+            0
+        ) / population;
+
+        this.warehouses.push({
+            x: Math.max(2, Math.min(this.width - 2, centerX + random(-3, 3))),
+            y: Math.max(2, Math.min(this.height - 2, centerY + random(-3, 3))),
+            capacity: 150,
+            createdYear: this.year
+        });
+
+        this.addEvent(
+            "🏚️ A comunidade construiu um armazém! Capacidade de armazenamento aumentada."
+        );
+    }
+
+    getFoodCapacity() {
+        const startingCapacity = Math.max(
+            60,
+            CONFIG.world.initialFood * this.getResourceMultiplier()
+        );
+
+        return startingCapacity + this.warehouses.reduce(
+            (sum, warehouse) => sum + warehouse.capacity,
+            0
+        );
     }
 
     regrowResources() {
@@ -490,6 +565,11 @@ export class Simulation {
             births: this.totalBirths,
             deaths: this.totalDeaths,
             maximumPopulation: this.maximumPopulation,
+            warehouses: this.warehouses.length,
+            fruitPlants: this.fruitPlants.length,
+            farmers: this.population.filter(person =>
+                person.profession === "Agricultor"
+            ).length,
             females,
             males,
             groups,
@@ -595,6 +675,12 @@ export class Simulation {
             "",
             "RECURSOS E CONSTRUÇÕES NO FINAL",
             `Comida armazenada: ${Math.floor(this.food)}`,
+            `Capacidade de armazenamento: ${this.getFoodCapacity()}`,
+            `Armazéns construídos: ${this.warehouses.length}`,
+            `Árvores frutíferas plantadas: ${this.totalFruitTreesPlanted}`,
+            `Árvores frutíferas existentes: ${this.fruitPlants.filter(item => item.alive).length}`,
+            `Colheitas realizadas: ${this.totalFruitHarvested}`,
+            `Agricultores no final: ${this.population.filter(person => person.profession === "Agricultor").length}`,
             `Madeira armazenada: ${Math.floor(this.wood)}`,
             `Pedra armazenada: ${Math.floor(this.stone)}`,
             `Casas construídas: ${this.houses.length}`,

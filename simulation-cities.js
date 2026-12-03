@@ -36,6 +36,7 @@ function isInsideWater(simulation, x, y, margin = 0) {
 
 function isNearAnotherCity(simulation, x, y) {
     return simulation.cities.some(city =>
+        !city.destroyed &&
         Math.hypot(
             x - city.centerX,
             y - city.centerY
@@ -761,6 +762,8 @@ function developCity(simulation, city, faction) {
 
 export function isRoadPosition(simulation, x, y) {
     for (const city of simulation.cities || []) {
+        if (city.destroyed) continue;
+
         for (const road of city.roads) {
             if (
                 Math.hypot(
@@ -795,7 +798,9 @@ export function updateCities(simulation) {
             continue;
         }
 
+        // Cidades destruídas não impedem uma nova fundação.
         const existingCity = simulation.cities.some(city =>
+            !city.destroyed &&
             city.factionId === faction.id
         );
 
@@ -805,6 +810,10 @@ export function updateCities(simulation) {
     }
 
     for (const city of simulation.cities) {
+        // Cidades destruídas permanecem no histórico,
+        // mas não participam mais do desenvolvimento.
+        if (city.destroyed) continue;
+
         const faction = simulation.factions.find(item =>
             item.id === city.factionId
         );

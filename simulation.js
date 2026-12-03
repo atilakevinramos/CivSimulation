@@ -1,3 +1,4 @@
+
 import { CONFIG, PERSONALITIES, NAMES, WORLD_SIZES } from "./data.js";
 
 import {
@@ -650,7 +651,10 @@ export class Simulation {
         if (this.tick % CONFIG.simulation.yearLength === 0) {
             this.year++;
 
-            yearlyUpdate(this);
+            // Usa o método da classe para executar também
+            // o amadurecimento das árvores frutíferas.
+            this.yearlyUpdate();
+
             updateDisasters(this);
         }
 

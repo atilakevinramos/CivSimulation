@@ -1,3 +1,25 @@
+
+export const WORLD_SIZES = [
+    {
+        id: "small",
+        label: "Pequeno — 60 × 40",
+        width: 60,
+        height: 40
+    },
+    {
+        id: "medium",
+        label: "Médio — 100 × 80",
+        width: 100,
+        height: 80
+    },
+    {
+        id: "large",
+        label: "Grande — 150 × 130",
+        width: 150,
+        height: 130
+    }
+];
+
 export const CONFIG = {
     world: {
         width: 60,

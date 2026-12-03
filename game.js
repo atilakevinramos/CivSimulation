@@ -1,4 +1,5 @@
-import { CONFIG } from "./data.js";
+
+import { CONFIG, WORLD_SIZES } from "./data.js";
 import { Simulation } from "./simulation.js";
 import { WorldRenderer } from "./renderer.js";
 
@@ -63,6 +64,46 @@ const elements = {
 };
 
 // -----------------------------------------------------
+// SELETOR DE TAMANHO DO MAPA
+// -----------------------------------------------------
+
+function createMapSizeSelector() {
+    const field = document.createElement("label");
+    field.className = "setup-field setup-field-full";
+
+    const title = document.createElement("span");
+    title.textContent = "Tamanho do mapa";
+
+    const select = document.createElement("select");
+    select.id = "map-size";
+
+    for (const map of WORLD_SIZES) {
+        const option = document.createElement("option");
+
+        option.value = map.id;
+        option.textContent = map.label;
+
+        select.appendChild(option);
+    }
+
+    select.value = "small";
+
+    const description = document.createElement("small");
+    description.textContent =
+        "Mapas maiores possuem mais espaço e mais recursos naturais.";
+
+    field.append(title, select, description);
+
+    const waterField = elements.waterSources.closest(".setup-field");
+
+    waterField.parentElement.insertBefore(field, waterField);
+
+    elements.mapSize = select;
+}
+
+createMapSizeSelector();
+
+// -----------------------------------------------------
 // CONFIGURAÇÕES DO MUNDO
 // -----------------------------------------------------
 
@@ -103,7 +144,8 @@ function readWorldSettings() {
         difficulty: elements.difficulty.value,
         reproduction: elements.reproduction.value,
         resources: elements.resources.value,
-        waterSources: Number(elements.waterSources.value)
+        waterSources: Number(elements.waterSources.value),
+        mapSize: elements.mapSize.value
     };
 }
 

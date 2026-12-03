@@ -1,4 +1,5 @@
-import { CONFIG, PERSONALITIES, NAMES } from "./data.js";
+
+import { CONFIG, PERSONALITIES, NAMES, WORLD_SIZES } from "./data.js";
 import {
     updateNeeds,
     makeDecision,
@@ -51,7 +52,8 @@ export class Simulation {
             waterSources: Number(
                 settings.waterSources ?? CONFIG.world.initialWaterSources
             ),
-            genderRatio: settings.genderRatio ?? "balanced"
+            genderRatio: settings.genderRatio ?? "balanced",
+            mapSize: settings.mapSize ?? "small"
         };
 
         this.settings.initialPopulation = Math.max(
@@ -64,8 +66,17 @@ export class Simulation {
             Math.min(100, this.settings.maximumPopulation)
         );
 
-        this.width = CONFIG.world.width;
-        this.height = CONFIG.world.height;
+        const selectedMap = WORLD_SIZES.find(
+            map => map.id === this.settings.mapSize
+        ) || WORLD_SIZES[0];
+
+        this.width = selectedMap.width;
+        this.height = selectedMap.height;
+
+        // Escala proporcional à área do mapa.
+        this.resourceScale =
+            (this.width * this.height) /
+            (CONFIG.world.width * CONFIG.world.height);
 
         this.year = 1;
         this.tick = 0;
@@ -107,6 +118,9 @@ export class Simulation {
         );
         this.addEvent(
             `💧 Existem ${this.waterSources.length} fontes de água neste mundo.`
+        );
+        this.addEvent(
+            `🗺️ O mundo possui dimensões de ${this.width} × ${this.height}.`
         );
         this.addEvent(
             `🎯 Limite populacional: ${this.settings.maximumPopulation} habitantes.`
@@ -158,7 +172,8 @@ export class Simulation {
     }
 
     generateResources() {
-        const multiplier = this.getResourceMultiplier();
+        const multiplier =
+            this.getResourceMultiplier() * this.resourceScale;
 
         const treeCount = Math.round(
             CONFIG.world.initialTrees * multiplier
@@ -207,8 +222,14 @@ export class Simulation {
             });
         }
 
-        this.food = Math.round(CONFIG.world.initialFood * multiplier);
-        this.wood = Math.round(CONFIG.world.initialWood * multiplier);
+        // Estoque inicial continua independente do tamanho do mapa.
+        this.food = Math.round(
+            CONFIG.world.initialFood * this.getResourceMultiplier()
+        );
+
+        this.wood = Math.round(
+            CONFIG.world.initialWood * this.getResourceMultiplier()
+        );
     }
 
     generatePopulation() {

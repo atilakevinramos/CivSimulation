@@ -1,3 +1,4 @@
+
 import { CONFIG } from "./data.js";
 
 function random(min, max) {
@@ -67,9 +68,21 @@ export function regrowResources(simulation) {
     }
 
     const multiplier = simulation.getResourceMultiplier();
+    const resourceScale = simulation.resourceScale ?? 1;
 
-    if (treeCount < CONFIG.world.initialTrees * multiplier * 0.75) {
-        for (let i = 0; i < 3; i++) {
+    const treeTarget =
+        CONFIG.world.initialTrees * multiplier * resourceScale;
+
+    const bushTarget =
+        CONFIG.world.initialBushes * multiplier * resourceScale;
+
+    const stoneTarget =
+        CONFIG.world.initialStones * multiplier * resourceScale;
+
+    if (treeCount < treeTarget * 0.75) {
+        const amount = Math.max(1, Math.round(3 * resourceScale));
+
+        for (let i = 0; i < amount; i++) {
             simulation.trees.push({
                 x: random(1, simulation.width - 1),
                 y: random(1, simulation.height - 1),
@@ -79,8 +92,10 @@ export function regrowResources(simulation) {
         }
     }
 
-    if (bushCount < CONFIG.world.initialBushes * multiplier * 0.75) {
-        for (let i = 0; i < 4; i++) {
+    if (bushCount < bushTarget * 0.75) {
+        const amount = Math.max(1, Math.round(4 * resourceScale));
+
+        for (let i = 0; i < amount; i++) {
             simulation.bushes.push({
                 x: random(1, simulation.width - 1),
                 y: random(1, simulation.height - 1),
@@ -90,8 +105,10 @@ export function regrowResources(simulation) {
         }
     }
 
-    if (stoneCount < CONFIG.world.initialStones * multiplier * 0.75) {
-        for (let i = 0; i < 2; i++) {
+    if (stoneCount < stoneTarget * 0.75) {
+        const amount = Math.max(1, Math.round(2 * resourceScale));
+
+        for (let i = 0; i < amount; i++) {
             simulation.stones.push({
                 x: random(1, simulation.width - 1),
                 y: random(1, simulation.height - 1),

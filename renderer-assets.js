@@ -1,6 +1,5 @@
 
-const ASSET_BASE =
-    "./assets/tilesets/StarterVillage/16x16/";
+const ASSET_BASE = "./assets/tilesets/StarterVillage/16x16/";
 
 const SPRITE_PATHS = {
     ground: `${ASSET_BASE}tilesets/ground_tileset.png`,
@@ -20,7 +19,38 @@ const SPRITE_PATHS = {
     rockSmall: `${ASSET_BASE}nature/rock_small.png`,
     rockMossy: `${ASSET_BASE}nature/rock_mossy.png`,
 
-    stump: `${ASSET_BASE}nature/stump.png`
+    stump: `${ASSET_BASE}nature/stump.png`,
+
+    houseRed: `${ASSET_BASE}buildings/house_small_red.png`,
+    houseBlue: `${ASSET_BASE}buildings/house_small_blue.png`,
+    houseGreen: `${ASSET_BASE}buildings/house_small_green.png`,
+    houseLargeRed: `${ASSET_BASE}buildings/house_large_red.png`,
+    houseLargeBlue: `${ASSET_BASE}buildings/house_large_blue.png`,
+    well: `${ASSET_BASE}buildings/well.png`,
+
+    crate: `${ASSET_BASE}props/crate.png`,
+    grainSack: `${ASSET_BASE}props/sack_grain.png`,
+    barrel: `${ASSET_BASE}props/barrel.png`,
+
+    villagerDown: `${ASSET_BASE}characters/villager/villager_idle_down.png`,
+    villagerUp: `${ASSET_BASE}characters/villager/villager_idle_up.png`,
+    villagerLeft: `${ASSET_BASE}characters/villager/villager_idle_left.png`,
+    villagerRight: `${ASSET_BASE}characters/villager/villager_idle_right.png`,
+
+    farmerDown: `${ASSET_BASE}characters/farmer/farmer_idle_down.png`,
+    farmerUp: `${ASSET_BASE}characters/farmer/farmer_idle_up.png`,
+    farmerLeft: `${ASSET_BASE}characters/farmer/farmer_idle_left.png`,
+    farmerRight: `${ASSET_BASE}characters/farmer/farmer_idle_right.png`,
+
+    childDown: `${ASSET_BASE}characters/child/child_idle_down.png`,
+    childUp: `${ASSET_BASE}characters/child/child_idle_up.png`,
+    childLeft: `${ASSET_BASE}characters/child/child_idle_left.png`,
+    childRight: `${ASSET_BASE}characters/child/child_idle_right.png`,
+
+    elderDown: `${ASSET_BASE}characters/elder/elder_idle_down.png`,
+    elderUp: `${ASSET_BASE}characters/elder/elder_idle_up.png`,
+    elderLeft: `${ASSET_BASE}characters/elder/elder_idle_left.png`,
+    elderRight: `${ASSET_BASE}characters/elder/elder_idle_right.png`
 };
 
 const loadedSprites = {};
@@ -43,14 +73,12 @@ function loadImage(name, path) {
     });
 }
 
-// Inicia o carregamento de todos os desenhos.
 export const assetsReady = Promise.allSettled(
     Object.entries(SPRITE_PATHS).map(([name, path]) =>
         loadImage(name, path)
     )
 );
 
-// Retorna uma imagem somente quando ela estiver pronta.
 export function getSprite(name) {
     const image = loadedSprites[name];
 

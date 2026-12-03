@@ -3,6 +3,7 @@ const ASSET_BASE = "./assets/tilesets/StarterVillage/16x16/";
 
 const SPRITE_PATHS = {
     ground: `${ASSET_BASE}tilesets/ground_tileset.png`,
+    water: `${ASSET_BASE}tilesets/water_tileset_animated.png`,
 
     treeOak: `${ASSET_BASE}nature/tree_oak.png`,
     treeOakSmall: `${ASSET_BASE}nature/tree_oak_small.png`,

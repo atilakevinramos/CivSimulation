@@ -88,16 +88,38 @@ export function drawTerrainCache(renderer) {
     }
 }
 
+// -----------------------------------------------------
+// ÁGUA ANIMADA
+// -----------------------------------------------------
+
 export function drawWater(renderer, layout) {
     const { tileSize, offsetX, offsetY } = layout;
     const ctx = renderer.ctx;
 
-    for (const source of renderer.simulation.waterSources) {
+    const waterTileset = getSprite("water");
+
+    // O arquivo possui quatro quadros de animação.
+    // Cada quadro ocupa uma faixa de 16 pixels de altura.
+    const animationSpeed = 280;
+    const animationFrame = Math.floor(
+        performance.now() / animationSpeed
+    ) % 4;
+
+    for (let index = 0; index < renderer.simulation.waterSources.length; index++) {
+        const source = renderer.simulation.waterSources[index];
+
         const x = offsetX + source.x * tileSize;
         const y = offsetY + source.y * tileSize;
         const radius = source.radius * tileSize;
 
+        const ellipseWidth = radius * 1.3;
+        const ellipseHeight = radius * 0.9;
+
         ctx.save();
+
+        // -------------------------------------------------
+        // FORMATO E SOMBRA DO LAGO
+        // -------------------------------------------------
 
         ctx.shadowColor = "#1b536d88";
         ctx.shadowBlur = tileSize * 0.35;
@@ -121,8 +143,8 @@ export function drawWater(renderer, layout) {
         ctx.ellipse(
             x,
             y,
-            radius * 1.3,
-            radius * 0.9,
+            ellipseWidth,
+            ellipseHeight,
             -0.2,
             0,
             Math.PI * 2
@@ -131,6 +153,124 @@ export function drawWater(renderer, layout) {
         ctx.fill();
 
         ctx.shadowBlur = 0;
+
+        // -------------------------------------------------
+        // TEXTURA ANIMADA DO ASSET
+        // -------------------------------------------------
+
+        if (waterTileset) {
+            ctx.save();
+
+            // Limita o tileset ao formato do lago.
+            ctx.beginPath();
+
+            ctx.ellipse(
+                x,
+                y,
+                ellipseWidth,
+                ellipseHeight,
+                -0.2,
+                0,
+                Math.PI * 2
+            );
+
+            ctx.clip();
+
+            ctx.globalAlpha = 0.72;
+            ctx.imageSmoothingEnabled = false;
+
+            const tileWorldSize = Math.max(8, tileSize);
+            const startX = x - ellipseWidth;
+            const startY = y - ellipseHeight;
+
+            const endX = x + ellipseWidth;
+            const endY = y + ellipseHeight;
+
+            const firstTileX = Math.floor(startX / tileWorldSize);
+            const firstTileY = Math.floor(startY / tileWorldSize);
+            const lastTileX = Math.ceil(endX / tileWorldSize);
+            const lastTileY = Math.ceil(endY / tileWorldSize);
+
+            for (let tileY = firstTileY; tileY < lastTileY; tileY++) {
+                for (let tileX = firstTileX; tileX < lastTileX; tileX++) {
+                    const drawX = tileX * tileWorldSize;
+                    const drawY = tileY * tileWorldSize;
+
+                    // Mantém o mesmo tile de água para criar
+                    // uma superfície uniforme e sem emendas
+                    // entre diferentes tipos de terreno.
+                    const sourceX = 0;
+                    const sourceY = animationFrame * 16;
+
+                    ctx.drawImage(
+                        waterTileset,
+                        sourceX,
+                        sourceY,
+                        16,
+                        16,
+                        drawX,
+                        drawY,
+                        tileWorldSize + 1,
+                        tileWorldSize + 1
+                    );
+                }
+            }
+
+            ctx.restore();
+
+            // Camada de cor para harmonizar o asset
+            // com as cores originais da água.
+            ctx.save();
+
+            ctx.beginPath();
+
+            ctx.ellipse(
+                x,
+                y,
+                ellipseWidth,
+                ellipseHeight,
+                -0.2,
+                0,
+                Math.PI * 2
+            );
+
+            ctx.clip();
+
+            const tintGradient = ctx.createRadialGradient(
+                x - radius * 0.25,
+                y - radius * 0.2,
+                radius * 0.1,
+                x,
+                y,
+                radius * 1.3
+            );
+
+            tintGradient.addColorStop(0, "#77b8c522");
+            tintGradient.addColorStop(0.65, "#315d7028");
+            tintGradient.addColorStop(1, "#173e502e");
+
+            ctx.fillStyle = tintGradient;
+
+            ctx.beginPath();
+
+            ctx.ellipse(
+                x,
+                y,
+                ellipseWidth,
+                ellipseHeight,
+                -0.2,
+                0,
+                Math.PI * 2
+            );
+
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        // -------------------------------------------------
+        // CONTORNO SUAVE DO LAGO
+        // -------------------------------------------------
 
         ctx.strokeStyle = "#a4d9df88";
         ctx.lineWidth = Math.max(1, tileSize * 0.035);
@@ -149,14 +289,46 @@ export function drawWater(renderer, layout) {
 
         ctx.stroke();
 
-        ctx.fillStyle = "#d0f1ed88";
+        // -------------------------------------------------
+        // REFLEXOS ANIMADOS
+        // -------------------------------------------------
+
+        const time = performance.now() / 1000;
+        const phase = time * 1.3 + index * 1.7;
+
+        const reflectionX = x + Math.sin(phase) * radius * 0.28;
+        const reflectionY = y + Math.cos(phase * 0.8) * radius * 0.12;
+
+        const reflectionAlpha = 0.35 + (
+            Math.sin(phase * 1.5) + 1
+        ) * 0.12;
+
+        ctx.fillStyle = `rgba(208, 241, 237, ${reflectionAlpha})`;
+
         ctx.beginPath();
 
         ctx.ellipse(
-            x - radius * 0.25,
-            y - radius * 0.18,
-            radius * 0.35,
+            reflectionX,
+            reflectionY,
+            radius * 0.24,
+            Math.max(1, tileSize * 0.055),
+            -0.2,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.fill();
+
+        // Segundo reflexo menor.
+        ctx.fillStyle = "#d0f1ed66";
+
+        ctx.beginPath();
+
+        ctx.ellipse(
+            x - Math.sin(phase * 0.7) * radius * 0.35,
+            y + Math.cos(phase) * radius * 0.2,
             radius * 0.12,
+            Math.max(1, tileSize * 0.035),
             -0.2,
             0,
             Math.PI * 2

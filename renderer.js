@@ -35,6 +35,10 @@ export class WorldRenderer {
         this.ctx = canvas.getContext("2d");
         this.simulation = simulation;
 
+        // Limites de zoom.
+        this.minZoom = 0.5;
+        this.maxZoom = 4.5;
+
         // Zoom inicial.
         this.zoom = 1;
 
@@ -46,6 +50,9 @@ export class WorldRenderer {
         this.isDragging = false;
         this.lastPointerX = 0;
         this.lastPointerY = 0;
+
+        // Guarda o tamanho do último mundo configurado.
+        this.lastWorldDimensions = "";
 
         // Estado visual do ciclo dia e noite.
         this.dayNightState = null;
@@ -65,11 +72,74 @@ export class WorldRenderer {
     }
 
     // -----------------------------------------------------
+    // ZOOM AUTOMÁTICO POR TAMANHO DO MUNDO
+    // -----------------------------------------------------
+
+    getRecommendedZoom() {
+        const width = this.canvas.clientWidth;
+        const height = this.canvas.clientHeight;
+
+        if (!width || !height) return 1;
+
+        // Referência: tamanho dos tiles no mapa pequeno.
+        const referenceTileSize = Math.min(
+            width / 60,
+            height / 40
+        );
+
+        // Tamanho dos tiles no mundo atual.
+        const currentTileSize = Math.min(
+            width / this.simulation.width,
+            height / this.simulation.height
+        );
+
+        if (!currentTileSize) return 1;
+
+        const recommendedZoom =
+            referenceTileSize / currentTileSize;
+
+        return Math.max(
+            1,
+            Math.min(this.maxZoom, recommendedZoom)
+        );
+    }
+
+    updateZoomForWorld() {
+        const dimensions =
+            `${this.simulation.width}x${this.simulation.height}`;
+
+        // Só ajusta quando um novo mundo é criado
+        // ou quando suas dimensões mudam.
+        if (dimensions === this.lastWorldDimensions) {
+            return;
+        }
+
+        this.lastWorldDimensions = dimensions;
+
+        this.zoom = this.getRecommendedZoom();
+
+        // Centraliza a câmera no novo mundo.
+        this.cameraX = 0;
+        this.cameraY = 0;
+    }
+
+    // -----------------------------------------------------
     // CONTROLE DE ZOOM
     // -----------------------------------------------------
 
     setZoom(value) {
-        this.zoom = Math.max(0.5, Math.min(3, value));
+        this.zoom = Math.max(
+            this.minZoom,
+            Math.min(this.maxZoom, value)
+        );
+
+        this.drawWorld(0);
+
+        return this.zoom;
+    }
+
+    resetZoom() {
+        this.zoom = this.getRecommendedZoom();
 
         this.drawWorld(0);
 
@@ -206,6 +276,9 @@ export class WorldRenderer {
 
         if (!width || !height) return;
 
+        // Ajusta o zoom automaticamente quando muda o mundo.
+        this.updateZoomForWorld();
+
         this.ctx.clearRect(0, 0, width, height);
 
         this.ctx.save();
@@ -231,7 +304,6 @@ export class WorldRenderer {
         const layout = this.getMapLayout();
 
         // RUAS DAS CIDADES.
-        // Precisam ficar sobre o terreno e abaixo dos demais objetos.
         drawCityRoads(this, layout);
 
         // Elementos do mundo.
@@ -243,12 +315,9 @@ export class WorldRenderer {
         this.drawInhabitants(layout, interpolation);
 
         // Ciclo dia e noite.
-        // Escurece o cenário sem alterar os elementos da simulação.
         drawDayNight(this, layout);
 
         // Postes e iluminação local.
-        // São desenhados depois do escurecimento para que
-        // suas luzes permaneçam visíveis durante a noite.
         drawLampPosts(this, layout);
 
         this.ctx.restore();

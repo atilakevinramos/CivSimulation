@@ -1,3 +1,4 @@
+
 import { CONFIG, WORLD_SIZES } from "./data.js";
 import { Simulation } from "./simulation.js";
 import { WorldRenderer } from "./renderer.js";
@@ -115,7 +116,7 @@ function createZoomControls() {
 
     const zoomOutButton = createButton("−", "Diminuir zoom");
     const zoomInButton = createButton("+", "Aumentar zoom");
-    const resetButton = createButton("↺", "Voltar ao zoom original");
+    const resetButton = createButton("↺", "Voltar ao zoom recomendado");
 
     const percentage = document.createElement("span");
 
@@ -128,12 +129,15 @@ function createZoomControls() {
     function updateZoomControls() {
         percentage.textContent = `${renderer.getZoomPercentage()}%`;
 
-        zoomOutButton.disabled = renderer.zoom <= 0.5;
-        zoomInButton.disabled = renderer.zoom >= 3;
+        zoomOutButton.disabled = renderer.zoom <= renderer.minZoom;
+        zoomInButton.disabled = renderer.zoom >= renderer.maxZoom;
 
         zoomOutButton.style.opacity = zoomOutButton.disabled ? "0.4" : "1";
         zoomInButton.style.opacity = zoomInButton.disabled ? "0.4" : "1";
     }
+
+    // Permite atualizar o indicador quando o zoom automático mudar.
+    renderer.updateZoomControls = updateZoomControls;
 
     zoomOutButton.addEventListener("click", () => {
         renderer.setZoom(renderer.zoom - 0.25);
@@ -146,7 +150,7 @@ function createZoomControls() {
     });
 
     resetButton.addEventListener("click", () => {
-        renderer.setZoom(1);
+        renderer.resetZoom();
         updateZoomControls();
     });
 
@@ -466,6 +470,13 @@ function startSimulation() {
 
     simulation.reset(settings);
 
+    // Ajusta automaticamente o zoom conforme o tamanho do mundo.
+    renderer.updateZoomForWorld();
+
+    if (renderer.updateZoomControls) {
+        renderer.updateZoomControls();
+    }
+
     running = true;
     paused = false;
     speedIndex = 0;
@@ -569,6 +580,13 @@ function showEndScreen() {
 
 function createNewWorld() {
     simulation.reset();
+
+    // Atualiza o zoom caso o novo mundo tenha dimensões diferentes.
+    renderer.updateZoomForWorld();
+
+    if (renderer.updateZoomControls) {
+        renderer.updateZoomControls();
+    }
 
     running = false;
     paused = false;

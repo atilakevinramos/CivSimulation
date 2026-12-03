@@ -5,6 +5,100 @@ function random(min, max) {
     return Math.random() * (max - min) + min;
 }
 
+function shuffle(array) {
+    const result = [...array];
+
+    for (let i = result.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [result[i], result[j]] = [result[j], result[i]];
+    }
+
+    return result;
+}
+
+/*
+ * DISTRIBUIÇÃO DINÂMICA DE TRABALHO
+ *
+ * Os habitantes mudam de profissão conforme:
+ * - Quantidade de comida disponível.
+ * - Tamanho da população.
+ * - Necessidades de madeira e pedra.
+ *
+ * As profissões não são permanentes.
+ */
+function updateWorkforce(simulation) {
+    const living = simulation.population.filter(person => person.alive);
+
+    if (living.length === 0) return;
+
+    const populationChanged =
+        simulation.lastWorkforcePopulation !== living.length;
+
+    const updateIntervalPassed =
+        simulation.tick - (simulation.lastWorkforceUpdate ?? -Infinity) >= 30;
+
+    if (!populationChanged && !updateIntervalPassed) {
+        return;
+    }
+
+    simulation.lastWorkforceUpdate = simulation.tick;
+    simulation.lastWorkforcePopulation = living.length;
+
+    // A comunidade tenta manter quatro unidades de comida por habitante.
+    simulation.foodReserveTarget = living.length * 4;
+
+    const foodPerPerson = simulation.food / living.length;
+
+    let foodShare;
+    let woodShare;
+
+    // Quanto menor o estoque, mais trabalhadores buscam alimentos.
+    if (foodPerPerson < 0.75) {
+        foodShare = 0.80;
+        woodShare = 0.10;
+    } else if (foodPerPerson < 1.5) {
+        foodShare = 0.70;
+        woodShare = 0.15;
+    } else if (foodPerPerson < 3) {
+        foodShare = 0.60;
+        woodShare = 0.20;
+    } else if (foodPerPerson < 5) {
+        foodShare = 0.50;
+        woodShare = 0.25;
+    } else if (foodPerPerson < 8) {
+        foodShare = 0.35;
+        woodShare = 0.35;
+    } else {
+        foodShare = 0.25;
+        woodShare = 0.40;
+    }
+
+    const workers = shuffle(living);
+
+    const foodWorkers = Math.min(
+        workers.length,
+        Math.max(1, Math.round(workers.length * foodShare))
+    );
+
+    const woodWorkers = Math.min(
+        workers.length - foodWorkers,
+        Math.round(workers.length * woodShare)
+    );
+
+    workers.forEach((person, index) => {
+        if (index < foodWorkers) {
+            person.profession = "Coletor de alimentos";
+        } else if (index < foodWorkers + woodWorkers) {
+            person.profession = "Lenhador";
+        } else {
+            person.profession = "Minerador";
+        }
+    });
+}
+
+/*
+ * NECESSIDADES INDIVIDUAIS
+ */
 export function updateNeeds(simulation, person) {
     person.hunger = Math.min(
         100,
@@ -62,12 +156,19 @@ export function updateNeeds(simulation, person) {
     }
 }
 
+/*
+ * DECISÕES DOS HABITANTES
+ */
 export function makeDecision(simulation, person) {
+    updateWorkforce(simulation);
+
+    // A sede continua sendo uma necessidade prioritária.
     if (person.thirst >= 35) {
         simulation.findWater(person);
         return;
     }
 
+    // O próprio habitante tenta se alimentar antes de trabalhar.
     if (person.hunger >= 35) {
         if (person.inventory.food > 0) {
             simulation.eat(person);
@@ -84,6 +185,7 @@ export function makeDecision(simulation, person) {
             return;
         }
 
+        // Se não existe comida armazenada, procura alimentos no mapa.
         simulation.findResource(
             person,
             simulation.bushes,
@@ -111,6 +213,7 @@ export function makeDecision(simulation, person) {
         return;
     }
 
+    // Recursos carregados são levados ao estoque comunitário.
     if (
         person.inventory.wood >= 3 ||
         person.inventory.stone >= 3 ||
@@ -120,7 +223,118 @@ export function makeDecision(simulation, person) {
         return;
     }
 
-    if (simulation.food < 40) {
+    const population = simulation.population.filter(
+        inhabitant => inhabitant.alive
+    ).length;
+
+    const foodReserveTarget = population * 4;
+    const criticalFoodLevel = population * 0.75;
+
+    /*
+     * CRISE ALIMENTAR
+     *
+     * Quando o estoque fica extremamente baixo,
+     * todos os trabalhadores disponíveis priorizam comida.
+     */
+    if (simulation.food < criticalFoodLevel) {
+        simulation.findResource(
+            person,
+            simulation.bushes,
+            "food",
+            "Buscando alimentos urgentemente"
+        );
+
+        return;
+    }
+
+    /*
+     * RESERVA DE SOBREVIVÊNCIA
+     *
+     * Os coletores continuam buscando comida enquanto
+     * o estoque não atingir a reserva da comunidade.
+     */
+    if (
+        person.profession === "Coletor de alimentos" &&
+        simulation.food < foodReserveTarget
+    ) {
+        simulation.findResource(
+            person,
+            simulation.bushes,
+            "food",
+            "Coletando alimentos"
+        );
+
+        return;
+    }
+
+    /*
+     * ESPECIALIZAÇÃO: LENHADORES
+     */
+    if (
+        person.profession === "Lenhador" &&
+        simulation.wood < population * 5
+    ) {
+        simulation.findResource(
+            person,
+            simulation.trees,
+            "wood",
+            "Coletando madeira"
+        );
+
+        return;
+    }
+
+    /*
+     * ESPECIALIZAÇÃO: MINERADORES
+     */
+    if (
+        person.profession === "Minerador" &&
+        simulation.stone < population * 4
+    ) {
+        simulation.findResource(
+            person,
+            simulation.stones,
+            "stone",
+            "Coletando pedras"
+        );
+
+        return;
+    }
+
+    /*
+     * QUANDO A RESERVA DE COMIDA ESTÁ COMPLETA
+     *
+     * Os coletores podem ajudar a comunidade com outros recursos.
+     */
+    if (person.profession === "Coletor de alimentos") {
+        if (simulation.wood < population * 5) {
+            simulation.findResource(
+                person,
+                simulation.trees,
+                "wood",
+                "Ajudando na coleta de madeira"
+            );
+            return;
+        }
+
+        if (simulation.stone < population * 4) {
+            simulation.findResource(
+                person,
+                simulation.stones,
+                "stone",
+                "Ajudando na coleta de pedras"
+            );
+            return;
+        }
+    }
+
+    /*
+     * PLANO ALTERNATIVO
+     *
+     * Caso o estoque de determinado recurso já esteja
+     * suficientemente abastecido, o habitante ajuda em outra tarefa.
+     */
+    if (simulation.food < foodReserveTarget) {
         simulation.findResource(
             person,
             simulation.bushes,
@@ -130,7 +344,7 @@ export function makeDecision(simulation, person) {
         return;
     }
 
-    if (simulation.wood < 50) {
+    if (simulation.wood < population * 5) {
         simulation.findResource(
             person,
             simulation.trees,
@@ -140,7 +354,7 @@ export function makeDecision(simulation, person) {
         return;
     }
 
-    if (simulation.stone < 30) {
+    if (simulation.stone < population * 4) {
         simulation.findResource(
             person,
             simulation.stones,
@@ -150,37 +364,16 @@ export function makeDecision(simulation, person) {
         return;
     }
 
-    const choice = Math.random();
-
-    if (choice < 0.30) {
-        simulation.findResource(
-            person,
-            simulation.trees,
-            "wood",
-            "Coletando madeira"
-        );
-    } else if (choice < 0.55) {
-        simulation.findResource(
-            person,
-            simulation.stones,
-            "stone",
-            "Coletando pedras"
-        );
-    } else if (choice < 0.80) {
-        simulation.findResource(
-            person,
-            simulation.bushes,
-            "food",
-            "Coletando alimentos"
-        );
-    } else {
-        person.action = "Explorando";
-        person.targetX = random(1, simulation.width - 1);
-        person.targetY = random(1, simulation.height - 1);
-        person.actionTimer = 2;
-    }
+    // Se os estoques estão abastecidos, o habitante explora o mundo.
+    person.action = "Explorando";
+    person.targetX = random(1, simulation.width - 1);
+    person.targetY = random(1, simulation.height - 1);
+    person.actionTimer = 2;
 }
 
+/*
+ * BUSCA DE ÁGUA
+ */
 export function findWater(simulation, person) {
     let nearestSource = null;
     let nearestDistanceSquared = Infinity;
@@ -219,6 +412,9 @@ export function findWater(simulation, person) {
     }
 }
 
+/*
+ * ALIMENTAÇÃO
+ */
 export function eat(simulation, person) {
     if (person.inventory.food <= 0) return;
 
@@ -234,6 +430,9 @@ export function eat(simulation, person) {
     person.actionTimer = 1;
 }
 
+/*
+ * COLETA DE RECURSOS
+ */
 export function findResource(simulation, person, resources, type, action) {
     let nearestResource = null;
     let nearestDistanceSquared = Infinity;
@@ -301,6 +500,9 @@ export function findResource(simulation, person, resources, type, action) {
     }
 }
 
+/*
+ * MOVIMENTAÇÃO
+ */
 export function movePerson(simulation, person) {
     const dx = person.targetX - person.x;
     const dy = person.targetY - person.y;
@@ -322,6 +524,9 @@ export function movePerson(simulation, person) {
     person.y = Math.max(0.5, Math.min(simulation.height - 0.5, person.y));
 }
 
+/*
+ * ARMAZENAMENTO COMUNITÁRIO
+ */
 export function depositResources(simulation, person) {
     simulation.wood += person.inventory.wood;
     simulation.food += person.inventory.food;

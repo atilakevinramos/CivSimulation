@@ -18,6 +18,11 @@ import {
     drawInhabitants as renderInhabitants
 } from "./renderer-inhabitants.js";
 
+import {
+    drawDayNight,
+    drawLampPosts
+} from "./renderer-lighting.js";
+
 import { assetsReady } from "./renderer-assets.js";
 
 export class WorldRenderer {
@@ -37,6 +42,9 @@ export class WorldRenderer {
         this.isDragging = false;
         this.lastPointerX = 0;
         this.lastPointerY = 0;
+
+        // Estado visual do ciclo dia e noite.
+        this.dayNightState = null;
 
         this.canvas.style.cursor = "grab";
         this.canvas.style.touchAction = "none";
@@ -218,12 +226,22 @@ export class WorldRenderer {
 
         const layout = this.getMapLayout();
 
+        // Elementos do mundo.
         this.drawWater(layout);
         this.drawResources(layout);
         this.drawFruitPlants(layout);
         this.drawHouses(layout);
         this.drawWarehouses(layout);
         this.drawInhabitants(layout, interpolation);
+
+        // Ciclo dia e noite.
+        // Escurece o cenário sem alterar os elementos da simulação.
+        drawDayNight(this, layout);
+
+        // Postes e iluminação local.
+        // São desenhados depois do escurecimento para que
+        // suas luzes permaneçam visíveis durante a noite.
+        drawLampPosts(this, layout);
 
         this.ctx.restore();
     }

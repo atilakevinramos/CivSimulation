@@ -39,6 +39,7 @@ const SPRITE_PATHS = {
 
     chimneySmoke: `${ASSET_BASE}animations/chimney_smoke.png`,
     campfire: `${ASSET_BASE}animations/campfire.png`,
+    lampPost: `${ASSET_BASE}animations/lamp_post.png`,
 
     // -------------------------------------------------
     // ALDEÕES - REPOUSO

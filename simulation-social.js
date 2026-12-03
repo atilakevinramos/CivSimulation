@@ -1,4 +1,3 @@
-
 import { CONFIG } from "./data.js";
 
 function random(min, max) {
@@ -51,6 +50,10 @@ export function yearlyUpdate(simulation) {
     }
 }
 
+// -----------------------------------------------------
+// REAPARECIMENTO DOS RECURSOS
+// -----------------------------------------------------
+
 export function regrowResources(simulation) {
     let treeCount = 0;
     let bushCount = 0;
@@ -80,45 +83,82 @@ export function regrowResources(simulation) {
     const stoneTarget =
         CONFIG.world.initialStones * multiplier * resourceScale;
 
+    // Árvores.
     if (treeCount < treeTarget * 0.75) {
         const amount = Math.max(1, Math.round(3 * resourceScale));
 
         for (let i = 0; i < amount; i++) {
+            const position = simulation.findAvailablePosition(
+                1,
+                simulation.width - 1,
+                1,
+                simulation.height - 1,
+                0.55
+            );
+
+            if (!position) break;
+
             simulation.trees.push({
-                x: random(1, simulation.width - 1),
-                y: random(1, simulation.height - 1),
+                x: position.x,
+                y: position.y,
                 amount: 3,
                 alive: true
             });
         }
     }
 
+    // Arbustos.
     if (bushCount < bushTarget * 0.75) {
         const amount = Math.max(1, Math.round(4 * resourceScale));
 
         for (let i = 0; i < amount; i++) {
+            const position = simulation.findAvailablePosition(
+                1,
+                simulation.width - 1,
+                1,
+                simulation.height - 1,
+                0.30
+            );
+
+            if (!position) break;
+
             simulation.bushes.push({
-                x: random(1, simulation.width - 1),
-                y: random(1, simulation.height - 1),
+                x: position.x,
+                y: position.y,
                 amount: 3,
                 alive: true
             });
         }
     }
 
+    // Pedras.
     if (stoneCount < stoneTarget * 0.75) {
         const amount = Math.max(1, Math.round(2 * resourceScale));
 
         for (let i = 0; i < amount; i++) {
+            const position = simulation.findAvailablePosition(
+                1,
+                simulation.width - 1,
+                1,
+                simulation.height - 1,
+                0.35
+            );
+
+            if (!position) break;
+
             simulation.stones.push({
-                x: random(1, simulation.width - 1),
-                y: random(1, simulation.height - 1),
+                x: position.x,
+                y: position.y,
                 amount: 3,
                 alive: true
             });
         }
     }
 }
+
+// -----------------------------------------------------
+// NASCIMENTO DE HABITANTES
+// -----------------------------------------------------
 
 export function tryBirths(simulation) {
     if (
@@ -161,9 +201,33 @@ export function tryBirths(simulation) {
 
         if (Math.random() > simulation.birthChance) continue;
 
+        // Primeiro tenta encontrar espaço livre perto da mãe.
+        let position = simulation.findAvailablePosition(
+            mother.x - 1.2,
+            mother.x + 1.2,
+            mother.y - 1.2,
+            mother.y + 1.2,
+            0.20
+        );
+
+        // Se não encontrar, procura em outra região do mapa.
+        if (!position) {
+            position = simulation.findAvailablePosition(
+                1,
+                simulation.width - 1,
+                1,
+                simulation.height - 1,
+                0.20
+            );
+        }
+
+        // Se o mapa estiver sem espaço livre, não cria o bebê
+        // em cima de um objeto ou dentro da água.
+        if (!position) continue;
+
         const child = simulation.createPerson(
-            mother.x + random(-0.5, 0.5),
-            mother.y + random(-0.5, 0.5),
+            position.x,
+            position.y,
             mother
         );
 

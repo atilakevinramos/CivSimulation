@@ -87,11 +87,9 @@ export class Simulation {
         this.waterSources = [];
         this.houses = [];
 
-        // Novas construções e plantações.
         this.warehouses = [];
         this.fruitPlants = [];
 
-        // Estatísticas da agricultura.
         this.totalFruitTreesPlanted = 0;
         this.totalFruitHarvested = 0;
 
@@ -102,7 +100,6 @@ export class Simulation {
         this.wood = CONFIG.world.initialWood;
         this.stone = 0;
 
-        // Estatísticas acumuladas para o relatório final.
         this.totalBirths = 0;
         this.totalDeaths = 0;
         this.maximumPopulation = 0;
@@ -151,6 +148,96 @@ export class Simulation {
         );
     }
 
+    // -----------------------------------------------------
+    // VERIFICAÇÃO DE ESPAÇO LIVRE
+    // -----------------------------------------------------
+
+    isPositionAvailable(x, y, radius = 0.35) {
+        // Impede que objetos sejam colocados nas bordas do mapa.
+        if (
+            x < radius + 0.5 ||
+            y < radius + 0.5 ||
+            x > this.width - radius - 0.5 ||
+            y > this.height - radius - 0.5
+        ) {
+            return false;
+        }
+
+        // Verifica se a posição está dentro de uma fonte de água.
+        for (const source of this.waterSources) {
+            const waterRadiusX = source.radius * 1.3 + radius;
+            const waterRadiusY = source.radius * 0.9 + radius;
+
+            const dx = (x - source.x) / waterRadiusX;
+            const dy = (y - source.y) / waterRadiusY;
+
+            if (dx * dx + dy * dy <= 1) {
+                return false;
+            }
+        }
+
+        // Verifica a distância em relação a objetos existentes.
+        const checkObjects = (objects, objectRadius) => {
+            for (const object of objects) {
+                if (object.alive === false) continue;
+
+                const distance = Math.hypot(
+                    x - object.x,
+                    y - object.y
+                );
+
+                if (distance < radius + objectRadius) {
+                    return false;
+                }
+            }
+
+            return true;
+        };
+
+        if (!checkObjects(this.trees, 0.55)) return false;
+        if (!checkObjects(this.bushes, 0.28)) return false;
+        if (!checkObjects(this.stones, 0.35)) return false;
+        if (!checkObjects(this.fruitPlants, 0.55)) return false;
+        if (!checkObjects(this.houses, 0.90)) return false;
+        if (!checkObjects(this.warehouses, 1.05)) return false;
+
+        return true;
+    }
+
+    findAvailablePosition(
+        minX = 1,
+        maxX = this.width - 1,
+        minY = 1,
+        maxY = this.height - 1,
+        radius = 0.35
+    ) {
+        const safeMinX = Math.max(radius + 0.5, minX);
+        const safeMaxX = Math.min(this.width - radius - 0.5, maxX);
+
+        const safeMinY = Math.max(radius + 0.5, minY);
+        const safeMaxY = Math.min(this.height - radius - 0.5, maxY);
+
+        if (safeMinX >= safeMaxX || safeMinY >= safeMaxY) {
+            return null;
+        }
+
+        // Tenta encontrar um espaço livre sem entrar em loop infinito.
+        for (let attempt = 0; attempt < 100; attempt++) {
+            const x = random(safeMinX, safeMaxX);
+            const y = random(safeMinY, safeMaxY);
+
+            if (this.isPositionAvailable(x, y, radius)) {
+                return { x, y };
+            }
+        }
+
+        return null;
+    }
+
+    // -----------------------------------------------------
+    // DIFICULDADE E REPRODUÇÃO
+    // -----------------------------------------------------
+
     applyDifficulty() {
         const settings = {
             easy: {
@@ -195,6 +282,10 @@ export class Simulation {
         return multipliers[this.settings.resources] ?? 1;
     }
 
+    // -----------------------------------------------------
+    // GERAÇÃO DOS RECURSOS
+    // -----------------------------------------------------
+
     generateResources() {
         const multiplier =
             this.getResourceMultiplier() * this.resourceScale;
@@ -211,38 +302,97 @@ export class Simulation {
             CONFIG.world.initialStones * multiplier
         );
 
+        // Primeiro criamos a água.
+        // Assim, os outros recursos já sabem onde ela está.
+        for (let i = 0; i < this.settings.waterSources; i++) {
+            let position = null;
+            let radius = random(1.5, 2.5);
+
+            for (let attempt = 0; attempt < 100; attempt++) {
+                const x = random(4, this.width - 4);
+                const y = random(4, this.height - 4);
+
+                const overlapsWater = this.waterSources.some(source => {
+                    const distance = Math.hypot(
+                        x - source.x,
+                        y - source.y
+                    );
+
+                    return distance < radius * 1.3 + source.radius * 1.3;
+                });
+
+                if (!overlapsWater) {
+                    position = { x, y };
+                    break;
+                }
+            }
+
+            if (!position) continue;
+
+            this.waterSources.push({
+                x: position.x,
+                y: position.y,
+                radius
+            });
+        }
+
+        // Árvores.
         for (let i = 0; i < treeCount; i++) {
+            const position = this.findAvailablePosition(
+                1,
+                this.width - 1,
+                1,
+                this.height - 1,
+                0.55
+            );
+
+            if (!position) break;
+
             this.trees.push({
-                x: random(1, this.width - 1),
-                y: random(1, this.height - 1),
+                x: position.x,
+                y: position.y,
                 amount: Math.floor(random(2, 5)),
                 alive: true
             });
         }
 
+        // Arbustos.
         for (let i = 0; i < bushCount; i++) {
+            const position = this.findAvailablePosition(
+                1,
+                this.width - 1,
+                1,
+                this.height - 1,
+                0.30
+            );
+
+            if (!position) break;
+
             this.bushes.push({
-                x: random(1, this.width - 1),
-                y: random(1, this.height - 1),
+                x: position.x,
+                y: position.y,
                 amount: Math.floor(random(1, 4)),
                 alive: true
             });
         }
 
+        // Pedras.
         for (let i = 0; i < stoneCount; i++) {
+            const position = this.findAvailablePosition(
+                1,
+                this.width - 1,
+                1,
+                this.height - 1,
+                0.35
+            );
+
+            if (!position) break;
+
             this.stones.push({
-                x: random(1, this.width - 1),
-                y: random(1, this.height - 1),
+                x: position.x,
+                y: position.y,
                 amount: Math.floor(random(2, 6)),
                 alive: true
-            });
-        }
-
-        for (let i = 0; i < this.settings.waterSources; i++) {
-            this.waterSources.push({
-                x: random(4, this.width - 4),
-                y: random(4, this.height - 4),
-                radius: random(1.5, 2.5)
             });
         }
 
@@ -254,6 +404,10 @@ export class Simulation {
             CONFIG.world.initialWood * this.getResourceMultiplier()
         );
     }
+
+    // -----------------------------------------------------
+    // GERAÇÃO DA POPULAÇÃO
+    // -----------------------------------------------------
 
     generatePopulation() {
         const count = this.settings.initialPopulation;
@@ -271,13 +425,24 @@ export class Simulation {
         for (let i = 0; i < count; i++) {
             const gender = i < femaleCount ? "female" : "male";
 
+            const position = this.findAvailablePosition(
+                2,
+                this.width - 2,
+                2,
+                this.height - 2,
+                0.20
+            );
+
+            const x = position
+                ? position.x
+                : random(2, this.width - 2);
+
+            const y = position
+                ? position.y
+                : random(2, this.height - 2);
+
             this.population.push(
-                this.createPerson(
-                    random(5, this.width - 5),
-                    random(5, this.height - 5),
-                    null,
-                    gender
-                )
+                this.createPerson(x, y, null, gender)
             );
         }
 
@@ -331,6 +496,10 @@ export class Simulation {
         };
     }
 
+    // -----------------------------------------------------
+    // EVENTOS
+    // -----------------------------------------------------
+
     addEvent(message) {
         this.events.unshift({
             year: this.year,
@@ -342,6 +511,10 @@ export class Simulation {
             this.events.pop();
         }
     }
+
+    // -----------------------------------------------------
+    // ATUALIZAÇÃO DA SIMULAÇÃO
+    // -----------------------------------------------------
 
     update() {
         if (!this.running || this.finished) return;
@@ -401,6 +574,10 @@ export class Simulation {
         depositResources(this, person);
     }
 
+    // -----------------------------------------------------
+    // CONSTRUÇÃO DE CASAS
+    // -----------------------------------------------------
+
     tryBuildHouse() {
         const living = this.population.length;
 
@@ -411,16 +588,30 @@ export class Simulation {
             living > capacity &&
             this.wood >= CONFIG.inhabitants.houseCost
         ) {
+            const position = this.findAvailablePosition(
+                2,
+                this.width - 2,
+                2,
+                this.height - 2,
+                0.90
+            );
+
+            if (!position) return;
+
             this.wood -= CONFIG.inhabitants.houseCost;
 
             this.houses.push({
-                x: random(8, this.width - 8),
-                y: random(8, this.height - 8)
+                x: position.x,
+                y: position.y
             });
 
             this.addEvent("🏠 A comunidade construiu uma nova casa!");
         }
     }
+
+    // -----------------------------------------------------
+    // PLANTAÇÕES
+    // -----------------------------------------------------
 
     yearlyUpdate() {
         yearlyUpdate(this);
@@ -440,6 +631,10 @@ export class Simulation {
         }
     }
 
+    // -----------------------------------------------------
+    // CONSTRUÇÃO DE ARMAZÉNS
+    // -----------------------------------------------------
+
     tryBuildWarehouse() {
         const population = this.population.length;
 
@@ -453,9 +648,6 @@ export class Simulation {
         if (this.warehouses.length >= desiredWarehouses) return;
         if (this.wood < 30 || this.stone < 10) return;
 
-        this.wood -= 30;
-        this.stone -= 10;
-
         const centerX = this.population.reduce(
             (sum, person) => sum + person.x,
             0
@@ -466,9 +658,22 @@ export class Simulation {
             0
         ) / population;
 
+        const position = this.findAvailablePosition(
+            Math.max(2, centerX - 3),
+            Math.min(this.width - 2, centerX + 3),
+            Math.max(2, centerY - 3),
+            Math.min(this.height - 2, centerY + 3),
+            1.05
+        );
+
+        if (!position) return;
+
+        this.wood -= 30;
+        this.stone -= 10;
+
         this.warehouses.push({
-            x: Math.max(2, Math.min(this.width - 2, centerX + random(-3, 3))),
-            y: Math.max(2, Math.min(this.height - 2, centerY + random(-3, 3))),
+            x: position.x,
+            y: position.y,
             capacity: 150,
             createdYear: this.year
         });
@@ -490,6 +695,10 @@ export class Simulation {
         );
     }
 
+    // -----------------------------------------------------
+    // GRUPOS, FACÇÕES E RECURSOS
+    // -----------------------------------------------------
+
     regrowResources() {
         regrowResources(this);
     }
@@ -509,6 +718,10 @@ export class Simulation {
     createFaction(members) {
         createFaction(this, members);
     }
+
+    // -----------------------------------------------------
+    // ENCERRAMENTO
+    // -----------------------------------------------------
 
     removeDead() {
         this.population = this.population.filter(person => person.alive);
@@ -538,6 +751,10 @@ export class Simulation {
         this.finished = true;
         this.endMessage = message;
     }
+
+    // -----------------------------------------------------
+    // ESTATÍSTICAS
+    // -----------------------------------------------------
 
     getStats() {
         let females = 0;

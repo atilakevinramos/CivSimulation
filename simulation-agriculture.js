@@ -1,4 +1,3 @@
-
 function random(min, max) {
     return Math.random() * (max - min) + min;
 }
@@ -120,8 +119,8 @@ export function workFarm(simulation, person) {
     /*
      * PLANEJAMENTO DAS PLANTAÇÕES
      *
-     * A quantidade de árvores agora acompanha a população
-     * total, sem depender da divisão em facções.
+     * A quantidade de árvores acompanha a população total,
+     * sem depender da divisão em facções.
      */
     const existingPlants = simulation.fruitPlants.filter(plant =>
         plant.alive
@@ -133,12 +132,28 @@ export function workFarm(simulation, person) {
     );
 
     if (existingPlants < desiredPlants) {
+        // Escolhe um novo local somente se ainda não houver
+        // um destino de plantio definido para este agricultor.
         if (
             typeof person.farmTargetX !== "number" ||
             typeof person.farmTargetY !== "number"
         ) {
-            person.farmTargetX = random(2, simulation.width - 2);
-            person.farmTargetY = random(2, simulation.height - 2);
+            const position = simulation.findAvailablePosition(
+                2,
+                simulation.width - 2,
+                2,
+                simulation.height - 2,
+                0.55
+            );
+
+            if (!position) {
+                person.action = "Procurando terreno livre";
+                person.actionTimer = 3;
+                return;
+            }
+
+            person.farmTargetX = position.x;
+            person.farmTargetY = position.y;
         }
 
         person.targetX = person.farmTargetX;
@@ -151,9 +166,26 @@ export function workFarm(simulation, person) {
         );
 
         if (distance < 0.8) {
+            // O terreno pode ter sido ocupado enquanto o
+            // agricultor caminhava até o destino.
+            const stillAvailable = simulation.isPositionAvailable(
+                person.farmTargetX,
+                person.farmTargetY,
+                0.55
+            );
+
+            if (!stillAvailable) {
+                delete person.farmTargetX;
+                delete person.farmTargetY;
+
+                person.action = "Procurando outro terreno";
+                person.actionTimer = 2;
+                return;
+            }
+
             simulation.fruitPlants.push({
-                x: person.x,
-                y: person.y,
+                x: person.farmTargetX,
+                y: person.farmTargetY,
                 growth: 0,
                 fruit: 0,
                 alive: true,

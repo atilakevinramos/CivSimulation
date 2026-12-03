@@ -2,6 +2,7 @@
 import { CONFIG } from "./data.js";
 import { updateWorkforce } from "./simulation-workforce.js";
 import { workFarm } from "./simulation-agriculture.js";
+import { findNearestResource } from "./spatial-index.js";
 
 function random(min, max) {
     return Math.random() * (max - min) + min;
@@ -452,21 +453,16 @@ export function eat(simulation, person) {
  * COLETA DE RECURSOS
  */
 export function findResource(simulation, person, resources, type, action) {
-    let nearestResource = null;
-    let nearestDistanceSquared = Infinity;
+    const nearest = findNearestResource(
+        resources,
+        person.x,
+        person.y,
+        simulation.width,
+        simulation.height
+    );
 
-    for (const resource of resources) {
-        if (!resource.alive || resource.amount <= 0) continue;
-
-        const dx = person.x - resource.x;
-        const dy = person.y - resource.y;
-        const distanceSquared = dx * dx + dy * dy;
-
-        if (distanceSquared < nearestDistanceSquared) {
-            nearestDistanceSquared = distanceSquared;
-            nearestResource = resource;
-        }
-    }
+    const nearestResource = nearest.resource;
+    const nearestDistanceSquared = nearest.distanceSquared;
 
     if (!nearestResource) {
         person.action = "Explorando";

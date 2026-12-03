@@ -83,6 +83,12 @@ export function generateFinalReport(simulation) {
     const totalFoodDeposited =
         foodStats.totalFoodDeposited ?? 0;
 
+    const totalFoodProduced =
+        totalFoodCollectedFromBushes + totalFoodProducedByFarms;
+
+    const foodProductionBalance =
+        totalFoodProduced - totalFoodConsumed;
+
     const hungerEpisodes =
         foodStats.hungerEpisodes ?? 0;
 
@@ -101,10 +107,13 @@ export function generateFinalReport(simulation) {
     const firstFoodCrisisPopulation =
         foodStats.firstFoodCrisisPopulation;
 
+    const firstFoodCrisisTick =
+        foodStats.firstFoodCrisisTick;
+
     const firstFoodCrisisDescription =
         firstFoodCrisisYear === null || firstFoodCrisisYear === undefined
             ? "Nenhuma crise alimentar registrada."
-            : `Ano ${firstFoodCrisisYear}, com ${firstFoodCrisisPopulation} habitante(s).`;
+            : `Ano ${firstFoodCrisisYear}, com ${firstFoodCrisisPopulation} habitante(s), no tick ${firstFoodCrisisTick}.`;
 
     return [
         "========== RELATÓRIO FINAL DA CIVILIZAÇÃO ==========",
@@ -148,7 +157,9 @@ export function generateFinalReport(simulation) {
         "DIAGNÓSTICO ECONÔMICO E ALIMENTAR",
         `Alimentos coletados nos arbustos: ${totalFoodCollectedFromBushes}`,
         `Alimentos produzidos pela agricultura: ${totalFoodProducedByFarms}`,
+        `Total de alimentos produzidos: ${totalFoodProduced}`,
         `Alimentos consumidos pelos habitantes: ${totalFoodConsumed}`,
+        `Saldo de produção menos consumo: ${foodProductionBalance >= 0 ? "+" : ""}${foodProductionBalance}`,
         `Alimentos retirados do estoque comunitário: ${totalFoodWithdrawnFromStorage}`,
         `Alimentos entregues ao estoque comunitário: ${totalFoodDeposited}`,
         `Alimentos carregados pelos habitantes no final: ${carriedFood}`,

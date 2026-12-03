@@ -15,7 +15,8 @@ function shuffle(array) {
 /*
  * DISTRIBUIÇÃO DINÂMICA DE TRABALHO
  *
- * Define a profissão dos habitantes conforme:
+ * As profissões permanecem estáveis por mais tempo.
+ * A distribuição considera:
  * - População atual.
  * - Quantidade de comida disponível.
  * - Necessidade de madeira.
@@ -26,11 +27,25 @@ export function updateWorkforce(simulation) {
 
     if (living.length === 0) return;
 
+    const previousPopulation = simulation.lastWorkforcePopulation ?? 0;
+
+    // Evita reorganizar toda a população por causa de
+    // um único nascimento ou falecimento.
+    const populationChangeThreshold = Math.max(
+        3,
+        Math.ceil(previousPopulation * 0.10)
+    );
+
     const populationChanged =
-        simulation.lastWorkforcePopulation !== living.length;
+        previousPopulation === 0 ||
+        Math.abs(living.length - previousPopulation) >= populationChangeThreshold;
+
+    // Uma reorganização normal acontece uma vez por ano.
+    const updateInterval = CONFIG.simulation.yearLength || 300;
 
     const updateIntervalPassed =
-        simulation.tick - (simulation.lastWorkforceUpdate ?? -Infinity) >= 30;
+        simulation.lastWorkforceUpdate === undefined ||
+        simulation.tick - simulation.lastWorkforceUpdate >= updateInterval;
 
     if (!populationChanged && !updateIntervalPassed) {
         return;
@@ -39,7 +54,7 @@ export function updateWorkforce(simulation) {
     simulation.lastWorkforceUpdate = simulation.tick;
     simulation.lastWorkforcePopulation = living.length;
 
-    simulation.foodReserveTarget = living.length * 4;
+    simulation.foodReserveTarget = living.length * 5;
 
     const carriedFood = living.reduce(
         (total, person) => total + person.inventory.food,
@@ -52,24 +67,33 @@ export function updateWorkforce(simulation) {
     let foodShare;
     let woodShare;
 
-    if (foodPerPerson < 0.75) {
-        foodShare = 0.80;
-        woodShare = 0.10;
-    } else if (foodPerPerson < 1.5) {
-        foodShare = 0.70;
-        woodShare = 0.15;
+    if (foodPerPerson < 1.5) {
+        foodShare = 0.85;
+        woodShare = 0.08;
     } else if (foodPerPerson < 3) {
-        foodShare = 0.60;
-        woodShare = 0.20;
+        foodShare = 0.78;
+        woodShare = 0.10;
     } else if (foodPerPerson < 5) {
-        foodShare = 0.50;
-        woodShare = 0.25;
+        foodShare = 0.68;
+        woodShare = 0.15;
     } else if (foodPerPerson < 8) {
-        foodShare = 0.35;
-        woodShare = 0.35;
+        foodShare = 0.52;
+        woodShare = 0.23;
     } else {
-        foodShare = 0.25;
-        woodShare = 0.40;
+        foodShare = 0.38;
+        woodShare = 0.30;
+    }
+
+    // Quando há escassez, uma parcela maior dos trabalhadores
+    // responsáveis pela comida fica dedicada à agricultura.
+    let farmerShare;
+
+    if (foodPerPerson < 3) {
+        farmerShare = 0.40;
+    } else if (foodPerPerson < 6) {
+        farmerShare = 0.35;
+    } else {
+        farmerShare = 0.25;
     }
 
     const workers = shuffle(living);
@@ -82,7 +106,7 @@ export function updateWorkforce(simulation) {
     const farmerWorkers = living.length >= 8
         ? Math.min(
             foodWorkers,
-            Math.max(1, Math.round(foodWorkers * 0.25))
+            Math.max(1, Math.round(foodWorkers * farmerShare))
         )
         : 0;
 
@@ -104,19 +128,4 @@ export function updateWorkforce(simulation) {
             person.profession = "Minerador";
         }
     });
-
-    // Cada facção com pelo menos quatro integrantes tenta manter
-    // ao menos um agricultor entre seus membros.
-    for (const faction of simulation.factions) {
-        const members = living.filter(person =>
-            person.factionId === faction.id
-        );
-
-        if (
-            members.length >= 4 &&
-            !members.some(person => person.profession === "Agricultor")
-        ) {
-            shuffle(members)[0].profession = "Agricultor";
-        }
-    }
 }

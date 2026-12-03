@@ -9,9 +9,6 @@ function random(min, max) {
 
 /*
  * ESTATÍSTICAS ECONÔMICAS
- *
- * Guarda os dados necessários para entender
- * como a civilização produz e consome alimentos.
  */
 function ensureFoodStats(simulation) {
     if (simulation.foodStats) return;
@@ -66,22 +63,16 @@ export function updateNeeds(simulation, person) {
         person.energy - CONFIG.inhabitants.energyLoss
     );
 
-    // Registra quando o habitante entra em estado de fome.
     if (previousHunger < 35 && person.hunger >= 35) {
         simulation.foodStats.hungerEpisodes++;
     }
 
-    // Conta o tempo acumulado em situação de fome.
     if (person.hunger >= 35) {
         simulation.foodStats.hungerPersonTicks++;
     }
 
-    // Conta separadamente os períodos de fome crítica.
     if (person.hunger >= 90) {
         simulation.foodStats.criticalHungerPersonTicks++;
-    }
-
-    if (person.hunger >= 90) {
         person.health -= simulation.difficulty.healthDamage;
     }
 
@@ -149,7 +140,6 @@ export function makeDecision(simulation, person) {
         inhabitant => inhabitant.alive
     ).length;
 
-    // Considera também a comida que os habitantes estão carregando.
     const carriedFood = simulation.population.reduce(
         (total, inhabitant) =>
             total + (inhabitant.alive ? inhabitant.inventory.food : 0),
@@ -157,9 +147,11 @@ export function makeDecision(simulation, person) {
     );
 
     const availableFood = simulation.food + carriedFood;
-    const criticalFoodLevel = population * 0.75;
 
-    // Registra o início e a duração das crises alimentares.
+    // A crise é identificada quando a reserva fica abaixo
+    // de uma unidade e meia por habitante.
+    const criticalFoodLevel = population * 1.5;
+
     if (availableFood < criticalFoodLevel && population > 0) {
         const stats = simulation.foodStats;
 
@@ -169,7 +161,7 @@ export function makeDecision(simulation, person) {
             stats.firstFoodCrisisTick = simulation.tick;
         }
 
-        // Conta apenas uma vez por tick, mesmo com vários habitantes.
+        // Conta apenas uma vez por tick.
         if (stats.lastFoodCrisisTick !== simulation.tick) {
             stats.foodCrisisTicks++;
             stats.lastFoodCrisisTick = simulation.tick;
@@ -182,25 +174,29 @@ export function makeDecision(simulation, person) {
         return;
     }
 
-    // O próprio habitante tenta se alimentar antes de trabalhar.
+    /*
+     * ALIMENTAÇÃO INDIVIDUAL
+     *
+     * O habitante utiliza primeiro o alimento que carrega.
+     * Se não tiver comida, retira somente uma unidade do estoque.
+     */
     if (person.hunger >= 35) {
         if (person.inventory.food > 0) {
             simulation.eat(person);
             return;
         }
 
-        if (simulation.food > 0) {
-            const amount = Math.min(2, simulation.food);
+        if (simulation.food >= 1) {
+            simulation.food -= 1;
+            person.inventory.food += 1;
 
-            simulation.food -= amount;
-            person.inventory.food += amount;
-
-            simulation.foodStats.totalFoodWithdrawnFromStorage += amount;
+            simulation.foodStats.totalFoodWithdrawnFromStorage += 1;
 
             simulation.eat(person);
             return;
         }
 
+        // Sem comida no estoque, procura alimento natural.
         simulation.findResource(
             person,
             simulation.bushes,
@@ -242,14 +238,14 @@ export function makeDecision(simulation, person) {
     }
 
     const foodReserveTarget = Math.min(
-        population * 4,
+        population * 5,
         simulation.getFoodCapacity()
     );
 
     /*
      * CRISE ALIMENTAR
      *
-     * Quando a comida fica extremamente baixa,
+     * Quando a comida fica muito baixa,
      * os trabalhadores que não são agricultores
      * priorizam a coleta de alimentos naturais.
      */

@@ -4,15 +4,57 @@ function random(min, max) {
 }
 
 /*
+ * ESTATÍSTICAS ECONÔMICAS
+ */
+function ensureFoodStats(simulation) {
+    if (simulation.foodStats) return;
+
+    simulation.foodStats = {
+        totalFoodCollectedFromBushes: 0,
+        totalFoodProducedByFarms: 0,
+        totalFoodConsumed: 0,
+        totalFoodWithdrawnFromStorage: 0,
+        totalFoodDeposited: 0,
+
+        hungerEpisodes: 0,
+        hungerPersonTicks: 0,
+        criticalHungerPersonTicks: 0,
+
+        foodCrisisTicks: 0,
+        firstFoodCrisisYear: null,
+        firstFoodCrisisPopulation: null,
+        firstFoodCrisisTick: null,
+        lastFoodCrisisTick: null,
+
+        professionTicks: {
+            farmer: 0,
+            foodCollector: 0,
+            lumberjack: 0,
+            miner: 0,
+            unassigned: 0
+        }
+    };
+}
+
+/*
  * AGRICULTURA
  *
  * Responsável por:
  * - Encontrar árvores frutíferas prontas.
  * - Colher frutas.
  * - Plantar novas árvores.
- * - Manter a quantidade de plantações conforme a população.
+ * - Manter a quantidade de plantações conforme
+ *   a população total da civilização.
  */
 export function workFarm(simulation, person) {
+    ensureFoodStats(simulation);
+
+    const population = simulation.population.filter(
+        inhabitant => inhabitant.alive
+    ).length;
+
+    if (population === 0) return;
+
     // Se o estoque já está cheio, o agricultor aguarda
     // até que a comunidade consuma parte dos alimentos.
     const carriedFood = simulation.population.reduce(
@@ -27,7 +69,12 @@ export function workFarm(simulation, person) {
         return;
     }
 
-    // Procura uma árvore frutífera pronta para a colheita.
+    /*
+     * COLHEITA
+     *
+     * Todas as árvores frutíferas podem ser utilizadas
+     * pelos agricultores da civilização.
+     */
     const availablePlants = simulation.fruitPlants.filter(plant =>
         plant.alive && plant.fruit > 0
     );
@@ -46,7 +93,6 @@ export function workFarm(simulation, person) {
         }
     }
 
-    // Se encontrou uma árvore com frutas, vai até ela.
     if (nearestPlant) {
         person.targetX = nearestPlant.x;
         person.targetY = nearestPlant.y;
@@ -62,32 +108,6 @@ export function workFarm(simulation, person) {
 
             simulation.totalFruitHarvested++;
 
-            // Registra a quantidade efetiva de comida produzida.
-            if (!simulation.foodStats) {
-                simulation.foodStats = {
-                    totalFoodCollectedFromBushes: 0,
-                    totalFoodProducedByFarms: 0,
-                    totalFoodConsumed: 0,
-                    totalFoodWithdrawnFromStorage: 0,
-                    totalFoodDeposited: 0,
-                    hungerEpisodes: 0,
-                    hungerPersonTicks: 0,
-                    criticalHungerPersonTicks: 0,
-                    foodCrisisTicks: 0,
-                    firstFoodCrisisYear: null,
-                    firstFoodCrisisPopulation: null,
-                    firstFoodCrisisTick: null,
-                    lastFoodCrisisTick: null,
-                    professionTicks: {
-                        farmer: 0,
-                        foodCollector: 0,
-                        lumberjack: 0,
-                        miner: 0,
-                        unassigned: 0
-                    }
-                };
-            }
-
             simulation.foodStats.totalFoodProducedByFarms += harvestedAmount;
 
             person.action = "Colheita realizada";
@@ -97,25 +117,21 @@ export function workFarm(simulation, person) {
         return;
     }
 
-    // Calcula quantas plantações a facção ou comunidade precisa.
-    const factionMembers = simulation.population.filter(inhabitant =>
-        inhabitant.alive &&
-        inhabitant.factionId === person.factionId
-    );
-
-    const factionPopulation = Math.max(1, factionMembers.length);
-
+    /*
+     * PLANEJAMENTO DAS PLANTAÇÕES
+     *
+     * A quantidade de árvores agora acompanha a população
+     * total, sem depender da divisão em facções.
+     */
     const existingPlants = simulation.fruitPlants.filter(plant =>
-        plant.alive &&
-        plant.factionId === person.factionId
+        plant.alive
     ).length;
 
     const desiredPlants = Math.max(
         2,
-        Math.ceil(factionPopulation * 0.35)
+        Math.ceil(population / 6)
     );
 
-    // Se faltam árvores frutíferas, o agricultor planta uma nova.
     if (existingPlants < desiredPlants) {
         if (
             typeof person.farmTargetX !== "number" ||
@@ -163,8 +179,12 @@ export function workFarm(simulation, person) {
         return;
     }
 
-    // Enquanto as plantações amadurecem, o agricultor
-    // também pode ajudar na coleta de alimentos naturais.
+    /*
+     * COLETA ALTERNATIVA
+     *
+     * Enquanto as plantações amadurecem, o agricultor
+     * também ajuda a coletar alimentos naturais.
+     */
     simulation.findResource(
         person,
         simulation.bushes,

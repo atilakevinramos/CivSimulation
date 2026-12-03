@@ -17,40 +17,91 @@ function getCharacterType(person) {
     return "villager";
 }
 
-function getDirection(person) {
+function getMovement(person) {
     const dx = person.x - person.prevX;
     const dy = person.y - person.prevY;
 
-    if (Math.abs(dx) > Math.abs(dy)) {
-        return dx < 0 ? "Left" : "Right";
+    const isMoving = Math.abs(dx) + Math.abs(dy) > 0.001;
+
+    let direction = person.lastDirection || person.direction || "Down";
+
+    if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 0.001) {
+        direction = dx < 0 ? "Left" : "Right";
+    } else if (Math.abs(dy) > 0.001) {
+        direction = dy < 0 ? "Up" : "Down";
     }
 
-    if (Math.abs(dy) > 0) {
-        return dy < 0 ? "Up" : "Down";
-    }
-
-    return "Down";
+    return {
+        isMoving,
+        direction
+    };
 }
 
-function drawCharacter(ctx, image, x, y, size) {
+function getCharacterSprite(person, characterType, direction, isMoving) {
+    if (isMoving) {
+        const walkingSprite = getSprite(
+            `${characterType}Walk${direction}`
+        );
+
+        if (walkingSprite) {
+            return walkingSprite;
+        }
+    }
+
+    return getSprite(`${characterType}${direction}`);
+}
+
+function getAnimationPhase(person) {
+    const identifier = String(person.id ?? person.name ?? "inhabitant");
+
+    let hash = 0;
+
+    for (let i = 0; i < identifier.length; i++) {
+        hash = (hash * 31 + identifier.charCodeAt(i)) >>> 0;
+    }
+
+    return (hash % 1000) / 1000;
+}
+
+function drawCharacter(ctx, image, x, y, size, person, isMoving) {
     if (!image) return false;
 
-    // Os sprites de repouso possuem quatro quadros horizontais.
-    const frameWidth = image.naturalWidth / 4;
     const frameHeight = image.naturalHeight;
+    const frameWidth = frameHeight;
 
     if (!frameWidth || !frameHeight) return false;
 
+    // Descobre quantos quadros existem na imagem.
+    // Os sprites do pacote são organizados horizontalmente.
+    const frameCount = Math.max(
+        1,
+        Math.floor(image.naturalWidth / frameWidth)
+    );
+
+    const framesPerSecond = isMoving ? 8 : 3;
+
+    const phase = getAnimationPhase(person);
+
+    const animationTime = performance.now() / 1000;
+
+    const currentFrame = Math.floor(
+        animationTime * framesPerSecond + phase * frameCount
+    ) % frameCount;
+
+    const sourceX = currentFrame * frameWidth;
+
+    const characterHeight = size * (frameHeight / frameWidth);
+
     ctx.drawImage(
         image,
-        0,
+        sourceX,
         0,
         frameWidth,
         frameHeight,
         x - size / 2,
-        y - size,
+        y - characterHeight,
         size,
-        size
+        characterHeight
     );
 
     return true;
@@ -58,7 +109,9 @@ function drawCharacter(ctx, image, x, y, size) {
 
 function drawFallback(ctx, x, y, radius, person) {
     ctx.fillStyle = "#e4c29a";
+
     ctx.beginPath();
+
     ctx.arc(
         x,
         y - radius * 0.55,
@@ -66,6 +119,7 @@ function drawFallback(ctx, x, y, radius, person) {
         0,
         Math.PI * 2
     );
+
     ctx.fill();
 
     let bodyColor = "#4779b6";
@@ -79,7 +133,9 @@ function drawFallback(ctx, x, y, radius, person) {
     }
 
     ctx.fillStyle = bodyColor;
+
     ctx.beginPath();
+
     ctx.ellipse(
         x,
         y + radius * 0.52,
@@ -89,15 +145,18 @@ function drawFallback(ctx, x, y, radius, person) {
         0,
         Math.PI * 2
     );
+
     ctx.fill();
 
     ctx.fillStyle = "#403a32";
+
     ctx.fillRect(
         x - radius * 0.35,
         y + radius * 1.05,
         radius * 0.25,
         radius * 0.40
     );
+
     ctx.fillRect(
         x + radius * 0.10,
         y + radius * 1.05,
@@ -131,11 +190,31 @@ export function drawInhabitants(renderer, layout, interpolation = 0) {
         const radius = Math.max(4, tileSize * 0.32);
         const faction = factionById.get(person.factionId);
 
+        const characterType = getCharacterType(person);
+
+        const movement = getMovement(person);
+
+        const sprite = getCharacterSprite(
+            person,
+            characterType,
+            movement.direction,
+            movement.isMoving
+        );
+
+        const characterSize = Math.max(12, tileSize * 1.05);
+
+        // Pequeno movimento vertical durante a caminhada.
+        const walkingBob = movement.isMoving
+            ? Math.sin(performance.now() / 65 + getAnimationPhase(person) * 6) * tileSize * 0.035
+            : 0;
+
         ctx.save();
 
         // Sombra no chão.
         ctx.fillStyle = "#00000055";
+
         ctx.beginPath();
+
         ctx.ellipse(
             x,
             y + radius * 0.75,
@@ -145,24 +224,17 @@ export function drawInhabitants(renderer, layout, interpolation = 0) {
             0,
             Math.PI * 2
         );
+
         ctx.fill();
-
-        // Sprite correspondente à idade e profissão.
-        const characterType = getCharacterType(person);
-        const direction = getDirection(person);
-
-        const sprite = getSprite(
-            `${characterType}${direction}`
-        );
-
-        const characterSize = Math.max(12, tileSize * 1.05);
 
         const drawn = drawCharacter(
             ctx,
             sprite,
             x,
-            y + tileSize * 0.30,
-            characterSize
+            y + tileSize * 0.30 + walkingBob,
+            characterSize,
+            person,
+            movement.isMoving
         );
 
         // Mantém o desenho anterior como alternativa.
@@ -176,6 +248,7 @@ export function drawInhabitants(renderer, layout, interpolation = 0) {
             ctx.lineWidth = Math.max(2, tileSize * 0.07);
 
             ctx.beginPath();
+
             ctx.arc(
                 x,
                 y + radius * 0.25,
@@ -183,10 +256,13 @@ export function drawInhabitants(renderer, layout, interpolation = 0) {
                 0,
                 Math.PI * 2
             );
+
             ctx.stroke();
 
             ctx.fillStyle = faction.color;
+
             ctx.beginPath();
+
             ctx.arc(
                 x + radius * 0.65,
                 y - radius * 0.65,
@@ -194,6 +270,7 @@ export function drawInhabitants(renderer, layout, interpolation = 0) {
                 0,
                 Math.PI * 2
             );
+
             ctx.fill();
         }
 

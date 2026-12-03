@@ -32,25 +32,69 @@ const SPRITE_PATHS = {
     grainSack: `${ASSET_BASE}props/sack_grain.png`,
     barrel: `${ASSET_BASE}props/barrel.png`,
 
+    // -------------------------------------------------
+    // ALDEÕES - REPOUSO
+    // -------------------------------------------------
+
     villagerDown: `${ASSET_BASE}characters/villager/villager_idle_down.png`,
     villagerUp: `${ASSET_BASE}characters/villager/villager_idle_up.png`,
     villagerLeft: `${ASSET_BASE}characters/villager/villager_idle_left.png`,
     villagerRight: `${ASSET_BASE}characters/villager/villager_idle_right.png`,
+
+    // ALDEÕES - CAMINHADA
+
+    villagerWalkDown: `${ASSET_BASE}characters/villager/villager_walk_down.png`,
+    villagerWalkUp: `${ASSET_BASE}characters/villager/villager_walk_up.png`,
+    villagerWalkLeft: `${ASSET_BASE}characters/villager/villager_walk_left.png`,
+    villagerWalkRight: `${ASSET_BASE}characters/villager/villager_walk_right.png`,
+
+    // -------------------------------------------------
+    // AGRICULTORES - REPOUSO
+    // -------------------------------------------------
 
     farmerDown: `${ASSET_BASE}characters/farmer/farmer_idle_down.png`,
     farmerUp: `${ASSET_BASE}characters/farmer/farmer_idle_up.png`,
     farmerLeft: `${ASSET_BASE}characters/farmer/farmer_idle_left.png`,
     farmerRight: `${ASSET_BASE}characters/farmer/farmer_idle_right.png`,
 
+    // AGRICULTORES - CAMINHADA
+
+    farmerWalkDown: `${ASSET_BASE}characters/farmer/farmer_walk_down.png`,
+    farmerWalkUp: `${ASSET_BASE}characters/farmer/farmer_walk_up.png`,
+    farmerWalkLeft: `${ASSET_BASE}characters/farmer/farmer_walk_left.png`,
+    farmerWalkRight: `${ASSET_BASE}characters/farmer/farmer_walk_right.png`,
+
+    // -------------------------------------------------
+    // CRIANÇAS - REPOUSO
+    // -------------------------------------------------
+
     childDown: `${ASSET_BASE}characters/child/child_idle_down.png`,
     childUp: `${ASSET_BASE}characters/child/child_idle_up.png`,
     childLeft: `${ASSET_BASE}characters/child/child_idle_left.png`,
     childRight: `${ASSET_BASE}characters/child/child_idle_right.png`,
 
+    // CRIANÇAS - CAMINHADA
+
+    childWalkDown: `${ASSET_BASE}characters/child/child_walk_down.png`,
+    childWalkUp: `${ASSET_BASE}characters/child/child_walk_up.png`,
+    childWalkLeft: `${ASSET_BASE}characters/child/child_walk_left.png`,
+    childWalkRight: `${ASSET_BASE}characters/child/child_walk_right.png`,
+
+    // -------------------------------------------------
+    // IDOSOS - REPOUSO
+    // -------------------------------------------------
+
     elderDown: `${ASSET_BASE}characters/elder/elder_idle_down.png`,
     elderUp: `${ASSET_BASE}characters/elder/elder_idle_up.png`,
     elderLeft: `${ASSET_BASE}characters/elder/elder_idle_left.png`,
-    elderRight: `${ASSET_BASE}characters/elder/elder_idle_right.png`
+    elderRight: `${ASSET_BASE}characters/elder/elder_idle_right.png`,
+
+    // IDOSOS - CAMINHADA
+
+    elderWalkDown: `${ASSET_BASE}characters/elder/elder_walk_down.png`,
+    elderWalkUp: `${ASSET_BASE}characters/elder/elder_walk_up.png`,
+    elderWalkLeft: `${ASSET_BASE}characters/elder/elder_walk_left.png`,
+    elderWalkRight: `${ASSET_BASE}characters/elder/elder_walk_right.png`
 };
 
 const loadedSprites = {};

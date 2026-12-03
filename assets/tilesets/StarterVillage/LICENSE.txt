@@ -1,0 +1,16 @@
+Starter Village - Top-Down RPG Pixel Art Pack
+Copyright (c) TheTogi
+
+FREE LICENSE
+You MAY:
+  - use these assets in personal and commercial games and projects
+  - modify, recolor and edit them for your projects
+You may NOT:
+  - resell or redistribute the assets themselves (original or modified),
+    including as part of another asset pack, template or bundle
+  - use them to train AI / machine-learning models
+  - use them in NFT / crypto projects
+
+Credit is appreciated but not required: "Art by TheTogi"
+Made with custom procedural code written with AI (LLM) assistance.
+No AI image generators were used.

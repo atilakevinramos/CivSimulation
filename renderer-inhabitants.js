@@ -70,16 +70,17 @@ function drawCharacter(ctx, image, x, y, size, person, isMoving) {
 
     const frameHeight = image.naturalHeight;
 
-    // Os arquivos de caminhada têm 6 quadros.
-    // Os arquivos de repouso têm 3 quadros.
-    const frameCount = isMoving ? 6 : 3;
+    // Descobre automaticamente a quantidade de quadros.
+    // Repouso: 4 quadros.
+    // Caminhada: 6 quadros.
+    const frameCount = Math.round(
+        image.naturalWidth / image.naturalHeight
+    );
 
-    // Calcula a largura real de cada quadro.
-    // Caminhada: 144 / 6 = 24 pixels.
-    // Repouso: 96 / 3 = 32 pixels.
+    // Calcula a largura correta de cada quadro.
     const frameWidth = image.naturalWidth / frameCount;
 
-    if (!frameWidth || !frameHeight) {
+    if (!frameWidth || !frameHeight || frameCount < 1) {
         return false;
     }
 

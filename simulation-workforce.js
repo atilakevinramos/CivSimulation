@@ -15,12 +15,13 @@ function shuffle(array) {
 /*
  * DISTRIBUIÇÃO DINÂMICA DE TRABALHO
  *
- * As profissões permanecem estáveis por mais tempo.
- * A distribuição considera:
- * - População atual.
- * - Quantidade de comida disponível.
- * - Necessidade de madeira.
- * - Necessidade de outros recursos.
+ * As profissões são preservadas sempre que possível.
+ *
+ * O sistema só muda a profissão dos habitantes quando
+ * a quantidade necessária de trabalhadores de cada área
+ * realmente muda.
+ *
+ * Isso evita mudanças visuais repentinas nos personagens.
  */
 export function updateWorkforce(simulation) {
     const living = simulation.population.filter(person => person.alive);
@@ -29,7 +30,7 @@ export function updateWorkforce(simulation) {
 
     const previousPopulation = simulation.lastWorkforcePopulation ?? 0;
 
-    // Evita reorganizar toda a população por causa de
+    // Evita reorganizar a população por causa de
     // um único nascimento ou falecimento.
     const populationChangeThreshold = Math.max(
         3,
@@ -84,8 +85,7 @@ export function updateWorkforce(simulation) {
         woodShare = 0.30;
     }
 
-    // Quando há escassez, uma parcela maior dos trabalhadores
-    // responsáveis pela comida fica dedicada à agricultura.
+    // Define a parcela de trabalhadores dedicada à agricultura.
     let farmerShare;
 
     if (foodPerPerson < 3) {
@@ -96,11 +96,9 @@ export function updateWorkforce(simulation) {
         farmerShare = 0.25;
     }
 
-    const workers = shuffle(living);
-
     const foodWorkers = Math.min(
-        workers.length,
-        Math.max(1, Math.round(workers.length * foodShare))
+        living.length,
+        Math.max(1, Math.round(living.length * foodShare))
     );
 
     const farmerWorkers = living.length >= 8
@@ -113,19 +111,87 @@ export function updateWorkforce(simulation) {
     const collectorWorkers = foodWorkers - farmerWorkers;
 
     const woodWorkers = Math.min(
-        workers.length - foodWorkers,
-        Math.round(workers.length * woodShare)
+        living.length - foodWorkers,
+        Math.round(living.length * woodShare)
     );
 
-    workers.forEach((person, index) => {
-        if (index < farmerWorkers) {
-            person.profession = "Agricultor";
-        } else if (index < farmerWorkers + collectorWorkers) {
-            person.profession = "Coletor de alimentos";
-        } else if (index < foodWorkers + woodWorkers) {
-            person.profession = "Lenhador";
-        } else {
-            person.profession = "Minerador";
+    const minerWorkers =
+        living.length - farmerWorkers - collectorWorkers - woodWorkers;
+
+    /*
+     * DISTRIBUIÇÃO DESEJADA
+     *
+     * Cada profissão possui uma quantidade-alvo.
+     */
+    const roles = [
+        {
+            profession: "Agricultor",
+            target: farmerWorkers
+        },
+        {
+            profession: "Coletor de alimentos",
+            target: collectorWorkers
+        },
+        {
+            profession: "Lenhador",
+            target: woodWorkers
+        },
+        {
+            profession: "Minerador",
+            target: minerWorkers
         }
-    });
+    ];
+
+    /*
+     * PRESERVAÇÃO DAS PROFISSÕES
+     *
+     * Primeiro mantemos os habitantes que já possuem
+     * uma profissão e que cabem na quantidade desejada.
+     */
+    const retainedPeople = new Set();
+
+    for (const role of roles) {
+        const currentWorkers = living.filter(
+            person => person.profession === role.profession
+        );
+
+        const keepCount = Math.min(
+            currentWorkers.length,
+            role.target
+        );
+
+        for (let i = 0; i < keepCount; i++) {
+            retainedPeople.add(currentWorkers[i]);
+        }
+    }
+
+    /*
+     * Os habitantes sem profissão ou excedentes
+     * formam o grupo disponível para novas atribuições.
+     */
+    const availableWorkers = shuffle(
+        living.filter(person => !retainedPeople.has(person))
+    );
+
+    /*
+     * Só preenche as vagas que realmente estão faltando.
+     * Quem já está na profissão correta permanece nela.
+     */
+    for (const role of roles) {
+        const currentCount = living.filter(
+            person =>
+                retainedPeople.has(person) &&
+                person.profession === role.profession
+        ).length;
+
+        let vacancies = role.target - currentCount;
+
+        while (vacancies > 0 && availableWorkers.length > 0) {
+            const person = availableWorkers.shift();
+
+            person.profession = role.profession;
+
+            vacancies--;
+        }
+    }
 }

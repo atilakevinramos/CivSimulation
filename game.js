@@ -104,6 +104,83 @@ function createMapSizeSelector() {
 createMapSizeSelector();
 
 // -----------------------------------------------------
+// RELATÓRIO FINAL
+// -----------------------------------------------------
+
+function createFinalReportInterface() {
+    const card = elements.restart.parentElement;
+
+    const container = document.createElement("div");
+    container.style.width = "100%";
+    container.style.marginTop = "20px";
+    container.style.textAlign = "left";
+
+    const title = document.createElement("h3");
+    title.textContent = "Relatório da civilização";
+    title.style.marginBottom = "8px";
+
+    const description = document.createElement("p");
+    description.textContent =
+        "Copie este relatório e envie na conversa para analisarmos a história do mundo.";
+    description.style.marginBottom = "10px";
+
+    const textarea = document.createElement("textarea");
+    textarea.id = "final-report";
+    textarea.readOnly = true;
+    textarea.rows = 14;
+    textarea.style.width = "100%";
+    textarea.style.boxSizing = "border-box";
+    textarea.style.resize = "vertical";
+    textarea.style.padding = "10px";
+    textarea.style.borderRadius = "8px";
+    textarea.style.fontFamily = "monospace";
+    textarea.style.fontSize = "12px";
+    textarea.style.marginBottom = "10px";
+
+    const copyButton = document.createElement("button");
+    copyButton.type = "button";
+    copyButton.textContent = "📋 Copiar relatório";
+    copyButton.className = "primary-button";
+    copyButton.style.width = "100%";
+
+    copyButton.addEventListener("click", async () => {
+        textarea.focus();
+        textarea.select();
+
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(textarea.value);
+            } else {
+                const copied = document.execCommand("copy");
+
+                if (!copied) {
+                    throw new Error("Não foi possível copiar automaticamente.");
+                }
+            }
+
+            copyButton.textContent = "✓ Relatório copiado!";
+        } catch (error) {
+            textarea.focus();
+            textarea.select();
+            copyButton.textContent = "Selecione o texto e pressione Ctrl+C";
+
+            console.error("Erro ao copiar relatório:", error);
+        }
+
+        setTimeout(() => {
+            copyButton.textContent = "📋 Copiar relatório";
+        }, 2500);
+    });
+
+    container.append(title, description, textarea, copyButton);
+
+    card.insertBefore(container, elements.restart);
+    elements.finalReport = textarea;
+}
+
+createFinalReportInterface();
+
+// -----------------------------------------------------
 // CONFIGURAÇÕES DO MUNDO
 // -----------------------------------------------------
 
@@ -357,6 +434,8 @@ function showEndScreen() {
         simulation.endMessage
         || "A história desta civilização chegou ao fim.";
 
+    elements.finalReport.value = simulation.getFinalReport();
+
     elements.status.textContent = "Simulação encerrada";
     elements.description.textContent =
         "A história deste mundo foi concluída.";
@@ -451,8 +530,6 @@ function gameLoop(timestamp) {
 
         let steps = 0;
 
-        // Limita a quantidade de atualizações por quadro
-        // para evitar que o navegador fique preso em velocidades altas.
         const maximumStepsPerFrame = 120;
 
         while (
@@ -477,9 +554,6 @@ function gameLoop(timestamp) {
         }
     }
 
-    // A tela é desenhada a cada quadro, mesmo quando não há
-    // uma nova atualização da simulação.
-    // Isso permite interpolar a posição dos habitantes.
     const interpolation = running && !paused
         ? Math.min(
             1,

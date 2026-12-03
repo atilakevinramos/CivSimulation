@@ -29,6 +29,7 @@ export function yearlyUpdate(simulation) {
         if (person.age >= CONFIG.simulation.maximumAge) {
             person.alive = false;
             simulation.totalDeaths++;
+            simulation.deathCauses.oldAge++;
 
             simulation.addEvent(
                 `🕯️ ${person.name} faleceu aos ${Math.floor(person.age)} anos.`
@@ -188,12 +189,10 @@ export function updateFactions(simulation) {
         simulation.population.map(person => person.id)
     );
 
-    // Atualiza os integrantes das organizações existentes.
     for (const faction of simulation.factions) {
         faction.members = faction.members.filter(id => livingIds.has(id));
     }
 
-    // Remove organizações que perderam todos os integrantes.
     simulation.factions = simulation.factions.filter(faction => {
         if (faction.members.length >= 2) return true;
 
@@ -210,7 +209,6 @@ export function updateFactions(simulation) {
         return false;
     });
 
-    // Calcula o centro de cada grupo e permite a entrada de vizinhos.
     for (const faction of simulation.factions) {
         const members = simulation.population.filter(person =>
             faction.members.includes(person.id)
@@ -239,7 +237,6 @@ export function updateFactions(simulation) {
         }
     }
 
-    // Procura habitantes sem grupo que estejam próximos uns dos outros.
     const unaffiliated = simulation.population.filter(
         person => person.factionId === null
     );
@@ -278,7 +275,6 @@ export function updateFactions(simulation) {
         }
     }
 
-    // Atualiza o tipo de organização conforme seu tamanho.
     for (const faction of simulation.factions) {
         const previousType = faction.type;
 
@@ -287,6 +283,8 @@ export function updateFactions(simulation) {
             : "Grupo";
 
         if (previousType !== faction.type && faction.type === "Facção") {
+            simulation.groupsPromotedToFaction++;
+
             simulation.addEvent(
                 `⚔️ O grupo ${faction.name} cresceu e se tornou uma facção!`
             );
@@ -339,10 +337,14 @@ export function createFaction(simulation, members) {
     simulation.factions.push(faction);
 
     if (faction.type === "Facção") {
+        simulation.totalFactionsCreated++;
+
         simulation.addEvent(
             `🏳️ Uma nova facção surgiu: ${faction.name}, com ${members.length} integrantes!`
         );
     } else {
+        simulation.totalGroupsCreated++;
+
         simulation.addEvent(
             `🤝 Um novo grupo surgiu: ${faction.name}, com ${members.length} integrantes.`
         );

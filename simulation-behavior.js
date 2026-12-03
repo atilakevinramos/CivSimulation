@@ -1,3 +1,4 @@
+
 import { CONFIG } from "./data.js";
 
 function random(min, max) {
@@ -36,17 +37,28 @@ export function updateNeeds(simulation, person) {
         person.alive = false;
         simulation.totalDeaths++;
 
-        let cause = "problemas de saúde";
+        let cause = "health";
 
         if (person.thirst >= 90) {
-            cause = "desidratação";
+            cause = "thirst";
         } else if (person.hunger >= 90) {
-            cause = "fome";
+            cause = "hunger";
         } else if (person.energy <= 0) {
-            cause = "exaustão";
+            cause = "exhaustion";
         }
 
-        simulation.addEvent(`💀 ${person.name} faleceu por ${cause}.`);
+        simulation.deathCauses[cause]++;
+
+        const causeNames = {
+            thirst: "desidratação",
+            hunger: "fome",
+            exhaustion: "exaustão",
+            health: "problemas de saúde"
+        };
+
+        simulation.addEvent(
+            `💀 ${person.name} faleceu por ${causeNames[cause]}.`
+        );
     }
 }
 

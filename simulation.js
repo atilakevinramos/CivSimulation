@@ -73,7 +73,6 @@ export class Simulation {
         this.width = selectedMap.width;
         this.height = selectedMap.height;
 
-        // Escala proporcional à área do mapa.
         this.resourceScale =
             (this.width * this.height) /
             (CONFIG.world.width * CONFIG.world.height);
@@ -94,9 +93,24 @@ export class Simulation {
         this.wood = CONFIG.world.initialWood;
         this.stone = 0;
 
+        // Estatísticas acumuladas para o relatório final.
         this.totalBirths = 0;
         this.totalDeaths = 0;
         this.maximumPopulation = 0;
+        this.initialPopulationCount = 0;
+
+        this.deathCauses = {
+            oldAge: 0,
+            hunger: 0,
+            thirst: 0,
+            exhaustion: 0,
+            health: 0
+        };
+
+        this.totalGroupsCreated = 0;
+        this.totalFactionsCreated = 0;
+        this.groupsPromotedToFaction = 0;
+
         this.nextId = 1;
         this.nextFactionId = 1;
 
@@ -110,6 +124,7 @@ export class Simulation {
         this.generateResources();
         this.generatePopulation();
 
+        this.initialPopulationCount = this.population.length;
         this.maximumPopulation = this.population.length;
 
         this.addEvent("🌱 Uma nova civilização surgiu neste mundo.");
@@ -222,7 +237,6 @@ export class Simulation {
             });
         }
 
-        // Estoque inicial continua independente do tamanho do mapa.
         this.food = Math.round(
             CONFIG.world.initialFood * this.getResourceMultiplier()
         );
@@ -346,9 +360,6 @@ export class Simulation {
         this.tryBuildHouse();
         this.checkPopulation();
     }
-
-    // Os métodos abaixo mantêm a mesma interface pública.
-    // A lógica foi transferida para os módulos especializados.
 
     updateNeeds(person) {
         updateNeeds(this, person);
@@ -484,5 +495,114 @@ export class Simulation {
             groups,
             factions
         };
+    }
+
+    getFinalReport() {
+        const map = WORLD_SIZES.find(
+            item => item.id === this.settings.mapSize
+        ) || WORLD_SIZES[0];
+
+        const difficultyNames = {
+            easy: "Fácil",
+            normal: "Normal",
+            hard: "Difícil"
+        };
+
+        const reproductionNames = {
+            low: "Baixa",
+            normal: "Normal",
+            high: "Alta"
+        };
+
+        const resourceNames = {
+            scarce: "Escassos",
+            normal: "Normais",
+            abundant: "Abundantes"
+        };
+
+        const genderNames = {
+            balanced: "Equilibrada",
+            moreWomen: "Mais mulheres",
+            moreMen: "Mais homens"
+        };
+
+        const livingIds = new Set(
+            this.population.map(person => person.id)
+        );
+
+        const activeOrganizations = this.factions
+            .map(faction => ({
+                ...faction,
+                members: faction.members.filter(id => livingIds.has(id))
+            }))
+            .filter(faction => faction.members.length > 0);
+
+        const activeGroups = activeOrganizations.filter(
+            faction => faction.type === "Grupo"
+        );
+
+        const activeFactions = activeOrganizations.filter(
+            faction => faction.type === "Facção"
+        );
+
+        const organizationLines = activeOrganizations.length > 0
+            ? activeOrganizations.map(faction =>
+                `- ${faction.name} | ${faction.type} | ${faction.members.length} integrante(s) | Criada no ano ${faction.createdYear}`
+            )
+            : ["Nenhum grupo ou facção permaneceu ativo no final."];
+
+        const populationChange =
+            this.population.length - this.initialPopulationCount;
+
+        return [
+            "========== RELATÓRIO FINAL DA CIVILIZAÇÃO ==========",
+            "",
+            "RESULTADO",
+            `Ano em que terminou: ${this.year}`,
+            `Motivo do encerramento: ${this.endMessage || "Não informado"}`,
+            "",
+            "CONFIGURAÇÕES INICIAIS",
+            `Tamanho do mapa: ${map.label} (${this.width} x ${this.height})`,
+            `População inicial: ${this.initialPopulationCount}`,
+            `Limite populacional: ${this.settings.maximumPopulation}`,
+            `Proporção de gênero: ${genderNames[this.settings.genderRatio] || this.settings.genderRatio}`,
+            `Dificuldade: ${difficultyNames[this.settings.difficulty] || this.settings.difficulty}`,
+            `Reprodução: ${reproductionNames[this.settings.reproduction] || this.settings.reproduction}`,
+            `Recursos: ${resourceNames[this.settings.resources] || this.settings.resources}`,
+            `Fontes de água: ${this.settings.waterSources}`,
+            "",
+            "POPULAÇÃO",
+            `População final: ${this.population.length}`,
+            `População máxima alcançada: ${this.maximumPopulation}`,
+            `Variação em relação ao início: ${populationChange >= 0 ? "+" : ""}${populationChange}`,
+            `Nascimentos: ${this.totalBirths}`,
+            `Mortes: ${this.totalDeaths}`,
+            "",
+            "CAUSAS DAS MORTES",
+            `Velhice: ${this.deathCauses.oldAge}`,
+            `Fome: ${this.deathCauses.hunger}`,
+            `Sede/desidratação: ${this.deathCauses.thirst}`,
+            `Exaustão: ${this.deathCauses.exhaustion}`,
+            `Outros problemas de saúde: ${this.deathCauses.health}`,
+            "",
+            "GRUPOS E FACÇÕES",
+            `Grupos criados: ${this.totalGroupsCreated}`,
+            `Facções criadas diretamente: ${this.totalFactionsCreated}`,
+            `Grupos que se tornaram facções: ${this.groupsPromotedToFaction}`,
+            `Grupos ativos no final: ${activeGroups.length}`,
+            `Facções ativas no final: ${activeFactions.length}`,
+            ...organizationLines,
+            "",
+            "RECURSOS E CONSTRUÇÕES NO FINAL",
+            `Comida armazenada: ${Math.floor(this.food)}`,
+            `Madeira armazenada: ${Math.floor(this.wood)}`,
+            `Pedra armazenada: ${Math.floor(this.stone)}`,
+            `Casas construídas: ${this.houses.length}`,
+            `Árvores existentes: ${this.trees.filter(item => item.alive).length}`,
+            `Arbustos existentes: ${this.bushes.filter(item => item.alive).length}`,
+            `Rochas existentes: ${this.stones.filter(item => item.alive).length}`,
+            "",
+            "===================================================="
+        ].join("\n");
     }
 }

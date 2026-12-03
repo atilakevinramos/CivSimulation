@@ -37,7 +37,7 @@ export class WorldRenderer {
 
         // Limites de zoom.
         this.minZoom = 0.5;
-        this.maxZoom = 4.5;
+        this.maxZoom = 6.0;
 
         // Zoom inicial.
         this.zoom = 1;
@@ -95,8 +95,26 @@ export class WorldRenderer {
 
         if (!currentTileSize) return 1;
 
-        const recommendedZoom =
+        // Zoom necessário para manter o tamanho visual
+        // dos personagens equivalente ao mapa pequeno.
+        let recommendedZoom =
             referenceTileSize / currentTileSize;
+
+        // Ajustes adicionais para os mapas maiores.
+        // O mapa médio permanece exatamente como estava.
+        if (
+            this.simulation.width >= 180 ||
+            this.simulation.height >= 150
+        ) {
+            // Mapa enorme: 35% a mais de zoom.
+            recommendedZoom *= 1.35;
+        } else if (
+            this.simulation.width >= 150 ||
+            this.simulation.height >= 130
+        ) {
+            // Mapa grande: 25% a mais de zoom.
+            recommendedZoom *= 1.25;
+        }
 
         return Math.max(
             1,
@@ -121,6 +139,10 @@ export class WorldRenderer {
         // Centraliza a câmera no novo mundo.
         this.cameraX = 0;
         this.cameraY = 0;
+
+        if (this.updateZoomControls) {
+            this.updateZoomControls();
+        }
     }
 
     // -----------------------------------------------------
@@ -142,6 +164,10 @@ export class WorldRenderer {
         this.zoom = this.getRecommendedZoom();
 
         this.drawWorld(0);
+
+        if (this.updateZoomControls) {
+            this.updateZoomControls();
+        }
 
         return this.zoom;
     }

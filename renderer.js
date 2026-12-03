@@ -18,6 +18,8 @@ import {
     drawInhabitants as renderInhabitants
 } from "./renderer-inhabitants.js";
 
+import { assetsReady } from "./renderer-assets.js";
+
 export class WorldRenderer {
     constructor(canvas, simulation) {
         this.canvas = canvas;
@@ -26,6 +28,13 @@ export class WorldRenderer {
 
         this.terrainCanvas = document.createElement("canvas");
         this.terrainCtx = this.terrainCanvas.getContext("2d");
+
+        // Quando os sprites terminarem de carregar,
+        // redesenha o terreno e o mundo.
+        assetsReady.then(() => {
+            this.drawTerrainCache();
+            this.drawWorld(0);
+        });
     }
 
     getMapLayout() {
@@ -59,10 +68,14 @@ export class WorldRenderer {
 
         this.ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 
+        // Mantém os pixels dos sprites nítidos.
+        this.ctx.imageSmoothingEnabled = false;
+
         this.terrainCanvas.width = Math.floor(rect.width);
         this.terrainCanvas.height = Math.floor(rect.height);
 
         this.terrainCtx = this.terrainCanvas.getContext("2d");
+        this.terrainCtx.imageSmoothingEnabled = false;
 
         this.drawTerrainCache();
         this.drawWorld(0);

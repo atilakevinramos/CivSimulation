@@ -1,5 +1,6 @@
 
 import { CONFIG } from "./data.js";
+import { getSprite } from "./renderer-assets.js";
 
 export function drawTerrainCache(renderer) {
     const width = renderer.terrainCanvas.width;
@@ -7,52 +8,81 @@ export function drawTerrainCache(renderer) {
 
     if (!width || !height) return;
 
-    renderer.terrainCtx.clearRect(0, 0, width, height);
+    const ctx = renderer.terrainCtx;
+
+    ctx.clearRect(0, 0, width, height);
+    ctx.imageSmoothingEnabled = false;
 
     const layout = renderer.getMapLayout();
     const { tileSize, offsetX, offsetY } = layout;
+
     const colors = CONFIG.graphics.grassColors;
+    const groundTileset = getSprite("ground");
 
     for (let y = 0; y < renderer.simulation.height; y++) {
         for (let x = 0; x < renderer.simulation.width; x++) {
-            const index = (x * 17 + y * 31 + x * y) % colors.length;
-
             const px = offsetX + x * tileSize;
             const py = offsetY + y * tileSize;
 
-            renderer.terrainCtx.fillStyle = colors[index];
-
-            renderer.terrainCtx.fillRect(
-                px,
-                py,
-                tileSize + 0.5,
-                tileSize + 0.5
+            // Escolha determinística para evitar que o chão
+            // fique mudando de aparência a cada redesenho.
+            const variation = Math.abs(
+                (x * 17 + y * 31 + x * y) % 4
             );
 
-            // Pequenas manchas de vegetação.
-            if ((x * 7 + y * 13) % 23 === 0) {
-                renderer.terrainCtx.fillStyle = "#ffffff12";
+            if (groundTileset) {
+                // O tileset possui 16 colunas de tiles de 16x16.
+                const sourceX = variation * 16;
+                const sourceY = 0;
 
-                renderer.terrainCtx.beginPath();
-                renderer.terrainCtx.arc(
-                    px + tileSize * 0.3,
-                    py + tileSize * 0.3,
-                    Math.max(1, tileSize * 0.08),
-                    0,
-                    Math.PI * 2
+                ctx.drawImage(
+                    groundTileset,
+                    sourceX,
+                    sourceY,
+                    16,
+                    16,
+                    px,
+                    py,
+                    tileSize + 0.5,
+                    tileSize + 0.5
                 );
-                renderer.terrainCtx.fill();
-            }
+            } else {
+                // Alternativa caso a imagem não esteja disponível.
+                const colorIndex = variation % colors.length;
 
-            // Detalhes discretos no chão.
-            if ((x * 19 + y * 11) % 37 === 0) {
-                renderer.terrainCtx.fillStyle = "#263f2a35";
-                renderer.terrainCtx.fillRect(
-                    px + tileSize * 0.65,
-                    py + tileSize * 0.7,
-                    Math.max(1, tileSize * 0.12),
-                    Math.max(1, tileSize * 0.06)
+                ctx.fillStyle = colors[colorIndex];
+
+                ctx.fillRect(
+                    px,
+                    py,
+                    tileSize + 0.5,
+                    tileSize + 0.5
                 );
+
+                if ((x * 7 + y * 13) % 23 === 0) {
+                    ctx.fillStyle = "#ffffff12";
+
+                    ctx.beginPath();
+                    ctx.arc(
+                        px + tileSize * 0.3,
+                        py + tileSize * 0.3,
+                        Math.max(1, tileSize * 0.08),
+                        0,
+                        Math.PI * 2
+                    );
+                    ctx.fill();
+                }
+
+                if ((x * 19 + y * 11) % 37 === 0) {
+                    ctx.fillStyle = "#263f2a35";
+
+                    ctx.fillRect(
+                        px + tileSize * 0.65,
+                        py + tileSize * 0.7,
+                        Math.max(1, tileSize * 0.12),
+                        Math.max(1, tileSize * 0.06)
+                    );
+                }
             }
         }
     }
@@ -106,6 +136,7 @@ export function drawWater(renderer, layout) {
         ctx.lineWidth = Math.max(1, tileSize * 0.035);
 
         ctx.beginPath();
+
         ctx.ellipse(
             x,
             y,
@@ -115,6 +146,7 @@ export function drawWater(renderer, layout) {
             0,
             Math.PI * 2
         );
+
         ctx.stroke();
 
         ctx.fillStyle = "#d0f1ed88";

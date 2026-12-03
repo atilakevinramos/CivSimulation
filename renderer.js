@@ -1,3 +1,4 @@
+
 import {
     drawTerrainCache as renderTerrainCache,
     drawWater as renderWater
@@ -25,14 +26,26 @@ export class WorldRenderer {
         this.ctx = canvas.getContext("2d");
         this.simulation = simulation;
 
-        // Zoom inicial: 100%.
+        // Zoom inicial.
         this.zoom = 1;
+
+        // Posição da câmera.
+        this.cameraX = 0;
+        this.cameraY = 0;
+
+        // Controle de arraste.
+        this.isDragging = false;
+        this.lastPointerX = 0;
+        this.lastPointerY = 0;
+
+        this.canvas.style.cursor = "grab";
+        this.canvas.style.touchAction = "none";
+
+        this.setupCameraControls();
 
         this.terrainCanvas = document.createElement("canvas");
         this.terrainCtx = this.terrainCanvas.getContext("2d");
 
-        // Quando os sprites terminarem de carregar,
-        // redesenha o terreno e o mundo.
         assetsReady.then(() => {
             this.drawTerrainCache();
             this.drawWorld(0);
@@ -44,7 +57,6 @@ export class WorldRenderer {
     // -----------------------------------------------------
 
     setZoom(value) {
-        // Limita o zoom entre 50% e 300%.
         this.zoom = Math.max(0.5, Math.min(3, value));
 
         this.drawWorld(0);
@@ -55,6 +67,67 @@ export class WorldRenderer {
     getZoomPercentage() {
         return Math.round(this.zoom * 100);
     }
+
+    // -----------------------------------------------------
+    // CONTROLE DA CÂMERA
+    // -----------------------------------------------------
+
+    setupCameraControls() {
+        this.canvas.addEventListener("pointerdown", event => {
+            if (event.button !== 0) return;
+
+            this.isDragging = true;
+
+            this.lastPointerX = event.clientX;
+            this.lastPointerY = event.clientY;
+
+            this.canvas.style.cursor = "grabbing";
+
+            this.canvas.setPointerCapture(event.pointerId);
+
+            event.preventDefault();
+        });
+
+        this.canvas.addEventListener("pointermove", event => {
+            if (!this.isDragging) return;
+
+            const deltaX = event.clientX - this.lastPointerX;
+            const deltaY = event.clientY - this.lastPointerY;
+
+            this.cameraX += deltaX;
+            this.cameraY += deltaY;
+
+            this.lastPointerX = event.clientX;
+            this.lastPointerY = event.clientY;
+
+            this.drawWorld(0);
+        });
+
+        const stopDragging = () => {
+            this.isDragging = false;
+            this.canvas.style.cursor = "grab";
+        };
+
+        this.canvas.addEventListener("pointerup", stopDragging);
+        this.canvas.addEventListener("pointercancel", stopDragging);
+        this.canvas.addEventListener("lostpointercapture", stopDragging);
+
+        // Dois cliques no mapa centralizam novamente a câmera.
+        this.canvas.addEventListener("dblclick", () => {
+            this.resetCamera();
+        });
+    }
+
+    resetCamera() {
+        this.cameraX = 0;
+        this.cameraY = 0;
+
+        this.drawWorld(0);
+    }
+
+    // -----------------------------------------------------
+    // LAYOUT DO MAPA
+    // -----------------------------------------------------
 
     getMapLayout() {
         const width = this.canvas.clientWidth;
@@ -75,6 +148,10 @@ export class WorldRenderer {
         };
     }
 
+    // -----------------------------------------------------
+    // REDIMENSIONAMENTO
+    // -----------------------------------------------------
+
     resizeCanvas() {
         const rect = this.canvas.getBoundingClientRect();
 
@@ -87,7 +164,6 @@ export class WorldRenderer {
 
         this.ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 
-        // Mantém os pixels dos sprites nítidos.
         this.ctx.imageSmoothingEnabled = false;
 
         this.terrainCanvas.width = Math.floor(rect.width);
@@ -118,18 +194,24 @@ export class WorldRenderer {
 
         if (!width || !height) return;
 
-        // Limpa a tela antes de aplicar o zoom.
         this.ctx.clearRect(0, 0, width, height);
 
-        // O zoom é aplicado somente à renderização.
-        // A simulação continua usando as coordenadas originais.
         this.ctx.save();
 
-        this.ctx.translate(width / 2, height / 2);
-        this.ctx.scale(this.zoom, this.zoom);
-        this.ctx.translate(-width / 2, -height / 2);
+        // Centraliza o zoom e aplica a movimentação da câmera.
+        this.ctx.translate(
+            width / 2 + this.cameraX,
+            height / 2 + this.cameraY
+        );
 
-        // O terreno não precisa ser redesenhado a cada quadro.
+        this.ctx.scale(this.zoom, this.zoom);
+
+        this.ctx.translate(
+            -width / 2,
+            -height / 2
+        );
+
+        // Terreno.
         if (this.terrainCanvas.width > 0) {
             this.ctx.drawImage(this.terrainCanvas, 0, 0);
         }

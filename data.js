@@ -1,4 +1,3 @@
-
 export const CONFIG = {
     world: {
         width: 60,
@@ -14,8 +13,9 @@ export const CONFIG = {
     },
 
     simulation: {
-        tickDuration: 1000,
-        yearLength: 30,
+        // Atualizações mais frequentes para a movimentação ficar suave.
+        tickDuration: 100,
+        yearLength: 300,
         startingAge: 18,
         maximumAge: 85,
         birthChance: 0.35,
@@ -23,10 +23,11 @@ export const CONFIG = {
     },
 
     inhabitants: {
-        hungerRate: 0.45,
-        thirstRate: 0.45,
-        energyLoss: 0.25,
-        energyRecovery: 8,
+        // Valores ajustados para o novo intervalo de atualização.
+        hungerRate: 0.045,
+        thirstRate: 0.045,
+        energyLoss: 0.025,
+        energyRecovery: 0.8,
         foodValue: 65,
         waterValue: 85,
         woodPerTree: 3,
@@ -34,7 +35,44 @@ export const CONFIG = {
         stonePerRock: 3,
         houseCost: 15,
         housePopulation: 4,
-        movementSpeed: 0.22
+
+        // Movimento proporcional ao novo intervalo de atualização.
+        movementSpeed: 0.022
+    },
+
+    factions: {
+        updateInterval: 3,
+        groupMinimum: 3,
+        factionMinimum: 4,
+        formationDistance: 5.5,
+        joiningDistance: 7,
+        colors: [
+            "#e5a84b",
+            "#65a9d1",
+            "#c77bc8",
+            "#75bd78",
+            "#dc7777",
+            "#d2c56a",
+            "#8c91d9",
+            "#55b9a8",
+            "#d68b5e",
+            "#a5b6c8"
+        ],
+
+        names: [
+            "Os Pioneiros",
+            "Clã da Floresta",
+            "Povo do Rio",
+            "Guardiões da Colina",
+            "Aliança Verde",
+            "Filhos da Terra",
+            "Clã do Vale",
+            "Povo das Pedras",
+            "União do Sol",
+            "Companheiros da Planície",
+            "Tribo da Aurora",
+            "Povo das Águas"
+        ]
     },
 
     graphics: {

@@ -1,4 +1,3 @@
-
 import { CONFIG, PERSONALITIES, NAMES } from "./data.js";
 
 function random(min, max) {
@@ -23,12 +22,18 @@ export class Simulation {
 
     reset(settings = {}) {
         this.settings = {
-            initialPopulation: Number(settings.initialPopulation ?? CONFIG.world.initialPopulation),
-            maximumPopulation: Number(settings.maximumPopulation ?? CONFIG.world.maximumPopulation),
+            initialPopulation: Number(
+                settings.initialPopulation ?? CONFIG.world.initialPopulation
+            ),
+            maximumPopulation: Number(
+                settings.maximumPopulation ?? CONFIG.world.maximumPopulation
+            ),
             difficulty: settings.difficulty ?? "normal",
             reproduction: settings.reproduction ?? "normal",
             resources: settings.resources ?? "normal",
-            waterSources: Number(settings.waterSources ?? CONFIG.world.initialWaterSources),
+            waterSources: Number(
+                settings.waterSources ?? CONFIG.world.initialWaterSources
+            ),
             genderRatio: settings.genderRatio ?? "balanced"
         };
 
@@ -54,6 +59,7 @@ export class Simulation {
         this.stones = [];
         this.waterSources = [];
         this.houses = [];
+        this.factions = [];
         this.events = [];
 
         this.food = CONFIG.world.initialFood;
@@ -64,6 +70,7 @@ export class Simulation {
         this.totalDeaths = 0;
         this.maximumPopulation = 0;
         this.nextId = 1;
+        this.nextFactionId = 1;
 
         this.running = false;
         this.finished = false;
@@ -78,43 +85,49 @@ export class Simulation {
         this.maximumPopulation = this.population.length;
 
         this.addEvent("🌱 Uma nova civilização surgiu neste mundo.");
-        this.addEvent(`👥 ${this.population.length} habitantes começaram uma nova vida.`);
-        this.addEvent(`💧 Existem ${this.waterSources.length} fontes de água neste mundo.`);
-        this.addEvent(`🎯 Limite populacional: ${this.settings.maximumPopulation} habitantes.`);
+        this.addEvent(
+            `👥 ${this.population.length} habitantes começaram uma nova vida.`
+        );
+        this.addEvent(
+            `💧 Existem ${this.waterSources.length} fontes de água neste mundo.`
+        );
+        this.addEvent(
+            `🎯 Limite populacional: ${this.settings.maximumPopulation} habitantes.`
+        );
     }
 
     applyDifficulty() {
-        const difficultySettings = {
+        const settings = {
             easy: {
-                hungerRate: 0.25,
-                thirstRate: 0.25,
-                healthDamage: 0.35
+                hungerRate: 0.025,
+                thirstRate: 0.025,
+                healthDamage: 0.035
             },
             normal: {
-                hungerRate: 0.45,
-                thirstRate: 0.45,
-                healthDamage: 0.65
+                hungerRate: 0.045,
+                thirstRate: 0.045,
+                healthDamage: 0.065
             },
             hard: {
-                hungerRate: 0.70,
-                thirstRate: 0.70,
-                healthDamage: 1.0
+                hungerRate: 0.070,
+                thirstRate: 0.070,
+                healthDamage: 0.10
             }
         };
 
-        this.difficulty = difficultySettings[this.settings.difficulty]
-            || difficultySettings.normal;
+        this.difficulty = settings[this.settings.difficulty]
+            || settings.normal;
     }
 
     applyReproduction() {
-        const reproductionSettings = {
+        const settings = {
             low: 0.12,
             normal: 0.35,
             high: 0.65
         };
 
-        this.birthChance = reproductionSettings[this.settings.reproduction]
-            ?? reproductionSettings.normal;
+        this.birthChance = settings[this.settings.reproduction]
+            ?? settings.normal;
     }
 
     getResourceMultiplier() {
@@ -130,9 +143,17 @@ export class Simulation {
     generateResources() {
         const multiplier = this.getResourceMultiplier();
 
-        const treeCount = Math.round(CONFIG.world.initialTrees * multiplier);
-        const bushCount = Math.round(CONFIG.world.initialBushes * multiplier);
-        const stoneCount = Math.round(CONFIG.world.initialStones * multiplier);
+        const treeCount = Math.round(
+            CONFIG.world.initialTrees * multiplier
+        );
+
+        const bushCount = Math.round(
+            CONFIG.world.initialBushes * multiplier
+        );
+
+        const stoneCount = Math.round(
+            CONFIG.world.initialStones * multiplier
+        );
 
         for (let i = 0; i < treeCount; i++) {
             this.trees.push({
@@ -189,14 +210,14 @@ export class Simulation {
         for (let i = 0; i < count; i++) {
             const gender = i < femaleCount ? "female" : "male";
 
-            const person = this.createPerson(
-                random(5, this.width - 5),
-                random(5, this.height - 5),
-                null,
-                gender
+            this.population.push(
+                this.createPerson(
+                    random(5, this.width - 5),
+                    random(5, this.height - 5),
+                    null,
+                    gender
+                )
             );
-
-            this.population.push(person);
         }
 
         this.population = shuffle(this.population);
@@ -215,6 +236,8 @@ export class Simulation {
 
             x,
             y,
+            prevX: x,
+            prevY: y,
             targetX: x,
             targetY: y,
 
@@ -239,7 +262,10 @@ export class Simulation {
             actionTimer: 0,
             reproductionCooldown: 0,
             alive: true,
-            parentId: parent ? parent.id : null
+            parentId: parent ? parent.id : null,
+
+            // Todo habitante começa sem grupo.
+            factionId: null
         };
     }
 
@@ -267,6 +293,9 @@ export class Simulation {
 
         for (const person of this.population) {
             if (!person.alive) continue;
+
+            person.prevX = person.x;
+            person.prevY = person.y;
 
             this.updateNeeds(person);
 
@@ -306,7 +335,7 @@ export class Simulation {
         }
 
         if (person.energy <= 0) {
-            person.health -= 0.3;
+            person.health -= 0.03;
         }
 
         if (person.health <= 0) {
@@ -328,7 +357,6 @@ export class Simulation {
     }
 
     makeDecision(person) {
-        // Necessidades urgentes têm prioridade, mesmo durante uma ação.
         if (person.thirst >= 35) {
             this.findWater(person);
             return;
@@ -467,8 +495,6 @@ export class Simulation {
             person.health = Math.min(100, person.health + 1);
             person.action = "Bebendo água";
             person.actionTimer = 2;
-
-            this.addEvent(`💧 ${person.name} bebeu água.`);
         }
     }
 
@@ -524,8 +550,6 @@ export class Simulation {
 
                 nearestResource.amount -= amount;
                 person.inventory.food += amount;
-
-                this.addEvent(`🫐 ${person.name} encontrou alimentos.`);
             }
 
             if (type === "wood") {
@@ -536,8 +560,6 @@ export class Simulation {
 
                 nearestResource.amount -= amount;
                 person.inventory.wood += amount;
-
-                this.addEvent(`🪵 ${person.name} coletou madeira.`);
             }
 
             if (type === "stone") {
@@ -548,8 +570,6 @@ export class Simulation {
 
                 nearestResource.amount -= amount;
                 person.inventory.stone += amount;
-
-                this.addEvent(`🪨 ${person.name} coletou pedras.`);
             }
 
             if (nearestResource.amount <= 0) {
@@ -564,9 +584,9 @@ export class Simulation {
         const dx = person.targetX - person.x;
         const dy = person.targetY - person.y;
 
-        const distanceToTarget = Math.hypot(dx, dy);
+        const distance = Math.hypot(dx, dy);
 
-        if (distanceToTarget < 0.08) return;
+        if (distance < 0.025) return;
 
         const personalityBonus = person.personality === "Explorador"
             ? 1.15
@@ -574,8 +594,8 @@ export class Simulation {
 
         const speed = CONFIG.inhabitants.movementSpeed * personalityBonus;
 
-        person.x += (dx / distanceToTarget) * speed;
-        person.y += (dy / distanceToTarget) * speed;
+        person.x += (dx / distance) * speed;
+        person.y += (dy / distance) * speed;
 
         person.x = Math.max(0.5, Math.min(this.width - 0.5, person.x));
         person.y = Math.max(0.5, Math.min(this.height - 0.5, person.y));
@@ -638,15 +658,31 @@ export class Simulation {
         this.regrowResources();
         this.tryBirths();
 
+        if (this.year % CONFIG.factions.updateInterval === 0) {
+            this.updateFactions();
+        }
+
         if (this.year % 5 === 0) {
             this.addEvent(`📅 A civilização chegou ao ano ${this.year}.`);
         }
     }
 
     regrowResources() {
-        const treeCount = this.trees.filter(tree => tree.alive).length;
-        const bushCount = this.bushes.filter(bush => bush.alive).length;
-        const stoneCount = this.stones.filter(stone => stone.alive).length;
+        let treeCount = 0;
+        let bushCount = 0;
+        let stoneCount = 0;
+
+        for (const item of this.trees) {
+            if (item.alive) treeCount++;
+        }
+
+        for (const item of this.bushes) {
+            if (item.alive) bushCount++;
+        }
+
+        for (const item of this.stones) {
+            if (item.alive) stoneCount++;
+        }
 
         const multiplier = this.getResourceMultiplier();
 
@@ -691,7 +727,7 @@ export class Simulation {
 
         if (this.food < 10) return;
 
-        const eligibleFemales = shuffle(this.population.filter(person =>
+        const females = shuffle(this.population.filter(person =>
             person.alive &&
             person.gender === "female" &&
             person.age >= 18 &&
@@ -699,7 +735,7 @@ export class Simulation {
             person.reproductionCooldown === 0
         ));
 
-        const eligibleMales = shuffle(this.population.filter(person =>
+        const males = shuffle(this.population.filter(person =>
             person.alive &&
             person.gender === "male" &&
             person.age >= 18 &&
@@ -707,18 +743,15 @@ export class Simulation {
             person.reproductionCooldown === 0
         ));
 
-        const numberOfPairs = Math.min(
-            eligibleFemales.length,
-            eligibleMales.length
-        );
+        const pairs = Math.min(females.length, males.length);
 
-        for (let i = 0; i < numberOfPairs; i++) {
+        for (let i = 0; i < pairs; i++) {
             if (this.population.length >= this.settings.maximumPopulation) {
                 break;
             }
 
-            const mother = eligibleFemales[i];
-            const father = eligibleMales[i];
+            const mother = females[i];
+            const father = males[i];
 
             if (Math.random() > this.birthChance) continue;
 
@@ -737,6 +770,176 @@ export class Simulation {
 
             this.addEvent(
                 `👶 ${child.name} nasceu! Pais: ${mother.name} e ${father.name}.`
+            );
+        }
+    }
+
+    // -----------------------------------------------------
+    // GRUPOS E FACÇÕES
+    // -----------------------------------------------------
+
+    updateFactions() {
+        const livingIds = new Set(
+            this.population.map(person => person.id)
+        );
+
+        // Atualiza os integrantes das organizações existentes.
+        for (const faction of this.factions) {
+            faction.members = faction.members.filter(id => livingIds.has(id));
+        }
+
+        // Remove organizações que perderam todos os integrantes.
+        this.factions = this.factions.filter(faction => {
+            if (faction.members.length >= 2) return true;
+
+            for (const person of this.population) {
+                if (person.factionId === faction.id) {
+                    person.factionId = null;
+                }
+            }
+
+            this.addEvent(
+                `🏕️ O grupo ${faction.name} deixou de existir.`
+            );
+
+            return false;
+        });
+
+        // Calcula o centro de cada grupo e permite a entrada de vizinhos.
+        for (const faction of this.factions) {
+            const members = this.population.filter(person =>
+                faction.members.includes(person.id)
+            );
+
+            if (members.length === 0) continue;
+
+            const center = this.getGroupCenter(members);
+
+            for (const person of this.population) {
+                if (person.factionId !== null) continue;
+
+                const distance = Math.hypot(
+                    person.x - center.x,
+                    person.y - center.y
+                );
+
+                if (distance <= CONFIG.factions.joiningDistance) {
+                    person.factionId = faction.id;
+                    faction.members.push(person.id);
+
+                    this.addEvent(
+                        `🤝 ${person.name} se juntou ao grupo ${faction.name}.`
+                    );
+                }
+            }
+        }
+
+        // Procura habitantes sem grupo que estejam próximos uns dos outros.
+        const unaffiliated = this.population.filter(
+            person => person.factionId === null
+        );
+
+        const visited = new Set();
+
+        for (const person of unaffiliated) {
+            if (visited.has(person.id)) continue;
+
+            const cluster = [];
+            const queue = [person];
+
+            visited.add(person.id);
+
+            while (queue.length > 0) {
+                const current = queue.shift();
+                cluster.push(current);
+
+                for (const candidate of unaffiliated) {
+                    if (visited.has(candidate.id)) continue;
+
+                    const distance = Math.hypot(
+                        current.x - candidate.x,
+                        current.y - candidate.y
+                    );
+
+                    if (distance <= CONFIG.factions.formationDistance) {
+                        visited.add(candidate.id);
+                        queue.push(candidate);
+                    }
+                }
+            }
+
+            if (cluster.length >= CONFIG.factions.groupMinimum) {
+                this.createFaction(cluster);
+            }
+        }
+
+        // Atualiza o tipo de organização conforme seu tamanho.
+        for (const faction of this.factions) {
+            const previousType = faction.type;
+
+            faction.type = faction.members.length >= CONFIG.factions.factionMinimum
+                ? "Facção"
+                : "Grupo";
+
+            if (previousType !== faction.type && faction.type === "Facção") {
+                this.addEvent(
+                    `⚔️ O grupo ${faction.name} cresceu e se tornou uma facção!`
+                );
+            }
+        }
+    }
+
+    getGroupCenter(members) {
+        let x = 0;
+        let y = 0;
+
+        for (const person of members) {
+            x += person.x;
+            y += person.y;
+        }
+
+        return {
+            x: x / members.length,
+            y: y / members.length
+        };
+    }
+
+    createFaction(members) {
+        const names = CONFIG.factions.names;
+        const colors = CONFIG.factions.colors;
+
+        const name = names[
+            Math.floor(Math.random() * names.length)
+        ];
+
+        const color = colors[
+            (this.nextFactionId - 1) % colors.length
+        ];
+
+        const faction = {
+            id: this.nextFactionId++,
+            name: `${name} ${this.nextFactionId - 1}`,
+            color,
+            type: members.length >= CONFIG.factions.factionMinimum
+                ? "Facção"
+                : "Grupo",
+            members: members.map(person => person.id),
+            createdYear: this.year
+        };
+
+        for (const person of members) {
+            person.factionId = faction.id;
+        }
+
+        this.factions.push(faction);
+
+        if (faction.type === "Facção") {
+            this.addEvent(
+                `🏳️ Uma nova facção surgiu: ${faction.name}, com ${members.length} integrantes!`
+            );
+        } else {
+            this.addEvent(
+                `🤝 Um novo grupo surgiu: ${faction.name}, com ${members.length} integrantes.`
             );
         }
     }
@@ -771,13 +974,21 @@ export class Simulation {
     }
 
     getStats() {
-        const females = this.population.filter(person =>
-            person.gender === "female"
-        ).length;
+        let females = 0;
+        let males = 0;
 
-        const males = this.population.filter(person =>
-            person.gender === "male"
-        ).length;
+        for (const person of this.population) {
+            if (person.gender === "female") females++;
+            else males++;
+        }
+
+        let groups = 0;
+        let factions = 0;
+
+        for (const faction of this.factions) {
+            if (faction.type === "Facção") factions++;
+            else groups++;
+        }
 
         return {
             population: this.population.length,
@@ -790,7 +1001,9 @@ export class Simulation {
             deaths: this.totalDeaths,
             maximumPopulation: this.maximumPopulation,
             females,
-            males
+            males,
+            groups,
+            factions
         };
     }
 }

@@ -1,4 +1,3 @@
-
 import { CONFIG } from "./data.js";
 import { Simulation } from "./simulation.js";
 
@@ -12,8 +11,12 @@ let paused = false;
 let speedIndex = 0;
 let lastUpdate = 0;
 let lastStatsUpdate = 0;
-let lastEventCount = -1;
+let lastEventTime = null;
+let lastFactionSignature = "";
 let timeAccumulator = 0;
+
+let terrainCanvas = document.createElement("canvas");
+let terrainCtx = terrainCanvas.getContext("2d");
 
 const speeds = [1, 2, 4, 8, 16, 32, 64];
 
@@ -46,6 +49,10 @@ const elements = {
     males: document.getElementById("males-stat"),
     maxPopulation: document.getElementById("max-population-stat"),
 
+    groups: document.getElementById("groups-stat"),
+    factions: document.getElementById("factions-stat"),
+    factionList: document.getElementById("faction-list"),
+
     initialPopulation: document.getElementById("initial-population"),
     maximumPopulation: document.getElementById("maximum-population"),
     genderRatio: document.getElementById("gender-ratio"),
@@ -56,6 +63,10 @@ const elements = {
 
     log: document.getElementById("event-log")
 };
+
+// -----------------------------------------------------
+// CONFIGURAÇÕES DO MUNDO
+// -----------------------------------------------------
 
 function readWorldSettings() {
     const initialPopulation = Number(elements.initialPopulation.value);
@@ -98,20 +109,9 @@ function readWorldSettings() {
     };
 }
 
-function resizeCanvas() {
-    const rect = canvas.getBoundingClientRect();
-
-    if (!rect.width || !rect.height) return;
-
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-
-    canvas.width = Math.floor(rect.width * pixelRatio);
-    canvas.height = Math.floor(rect.height * pixelRatio);
-
-    ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-
-    drawWorld();
-}
+// -----------------------------------------------------
+// TAMANHO E POSICIONAMENTO DO MAPA
+// -----------------------------------------------------
 
 function getMapLayout() {
     const width = canvas.clientWidth;
@@ -132,24 +132,41 @@ function getMapLayout() {
     };
 }
 
-function drawWorld() {
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
+function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+
+    if (!rect.width || !rect.height) return;
+
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+
+    canvas.width = Math.floor(rect.width * pixelRatio);
+    canvas.height = Math.floor(rect.height * pixelRatio);
+
+    ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+    // A camada do terreno é criada separadamente.
+    terrainCanvas.width = Math.floor(rect.width);
+    terrainCanvas.height = Math.floor(rect.height);
+
+    terrainCtx = terrainCanvas.getContext("2d");
+
+    drawTerrainCache();
+    drawWorld(0);
+}
+
+// -----------------------------------------------------
+// TERRENO
+// -----------------------------------------------------
+
+function drawTerrainCache() {
+    const width = terrainCanvas.width;
+    const height = terrainCanvas.height;
 
     if (!width || !height) return;
 
-    ctx.clearRect(0, 0, width, height);
+    terrainCtx.clearRect(0, 0, width, height);
 
     const layout = getMapLayout();
-
-    drawTerrain(layout);
-    drawWater(layout);
-    drawResources(layout);
-    drawHouses(layout);
-    drawInhabitants(layout);
-}
-
-function drawTerrain(layout) {
     const { tileSize, offsetX, offsetY } = layout;
     const colors = CONFIG.graphics.grassColors;
 
@@ -157,28 +174,75 @@ function drawTerrain(layout) {
         for (let x = 0; x < simulation.width; x++) {
             const index = (x * 17 + y * 31 + x * y) % colors.length;
 
-            ctx.fillStyle = colors[index];
+            const px = offsetX + x * tileSize;
+            const py = offsetY + y * tileSize;
 
-            ctx.fillRect(
-                offsetX + x * tileSize,
-                offsetY + y * tileSize,
+            terrainCtx.fillStyle = colors[index];
+
+            terrainCtx.fillRect(
+                px,
+                py,
                 tileSize + 0.5,
                 tileSize + 0.5
             );
 
+            // Pequenas manchas de vegetação.
             if ((x * 7 + y * 13) % 23 === 0) {
-                ctx.fillStyle = "#ffffff12";
+                terrainCtx.fillStyle = "#ffffff12";
 
-                ctx.fillRect(
-                    offsetX + x * tileSize + tileSize * 0.3,
-                    offsetY + y * tileSize + tileSize * 0.3,
+                terrainCtx.beginPath();
+                terrainCtx.arc(
+                    px + tileSize * 0.3,
+                    py + tileSize * 0.3,
                     Math.max(1, tileSize * 0.08),
-                    Math.max(1, tileSize * 0.08)
+                    0,
+                    Math.PI * 2
+                );
+                terrainCtx.fill();
+            }
+
+            // Detalhes discretos no chão.
+            if ((x * 19 + y * 11) % 37 === 0) {
+                terrainCtx.fillStyle = "#263f2a35";
+                terrainCtx.fillRect(
+                    px + tileSize * 0.65,
+                    py + tileSize * 0.7,
+                    Math.max(1, tileSize * 0.12),
+                    Math.max(1, tileSize * 0.06)
                 );
             }
         }
     }
 }
+
+// -----------------------------------------------------
+// DESENHO GERAL
+// -----------------------------------------------------
+
+function drawWorld(interpolation = 0) {
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+
+    if (!width || !height) return;
+
+    ctx.clearRect(0, 0, width, height);
+
+    // O terreno não precisa ser redesenhado a cada quadro.
+    if (terrainCanvas.width > 0) {
+        ctx.drawImage(terrainCanvas, 0, 0);
+    }
+
+    const layout = getMapLayout();
+
+    drawWater(layout);
+    drawResources(layout);
+    drawHouses(layout);
+    drawInhabitants(layout, interpolation);
+}
+
+// -----------------------------------------------------
+// ÁGUA
+// -----------------------------------------------------
 
 function drawWater(layout) {
     const { tileSize, offsetX, offsetY } = layout;
@@ -188,14 +252,32 @@ function drawWater(layout) {
         const y = offsetY + source.y * tileSize;
         const radius = source.radius * tileSize;
 
-        ctx.fillStyle = CONFIG.graphics.waterColor;
+        ctx.save();
+
+        ctx.shadowColor = "#1b536d88";
+        ctx.shadowBlur = tileSize * 0.35;
+
+        const waterGradient = ctx.createRadialGradient(
+            x - radius * 0.3,
+            y - radius * 0.3,
+            radius * 0.1,
+            x,
+            y,
+            radius * 1.4
+        );
+
+        waterGradient.addColorStop(0, "#77b8c5");
+        waterGradient.addColorStop(0.5, CONFIG.graphics.waterColor);
+        waterGradient.addColorStop(1, "#315d70");
+
+        ctx.fillStyle = waterGradient;
         ctx.beginPath();
 
         ctx.ellipse(
             x,
             y,
-            radius * 1.25,
-            radius * 0.85,
+            radius * 1.3,
+            radius * 0.9,
             -0.2,
             0,
             Math.PI * 2
@@ -203,7 +285,24 @@ function drawWater(layout) {
 
         ctx.fill();
 
-        ctx.fillStyle = "#8bc5d0";
+        ctx.shadowBlur = 0;
+
+        ctx.strokeStyle = "#a4d9df88";
+        ctx.lineWidth = Math.max(1, tileSize * 0.035);
+
+        ctx.beginPath();
+        ctx.ellipse(
+            x,
+            y,
+            radius * 0.85,
+            radius * 0.55,
+            -0.2,
+            0,
+            Math.PI * 2
+        );
+        ctx.stroke();
+
+        ctx.fillStyle = "#d0f1ed88";
         ctx.beginPath();
 
         ctx.ellipse(
@@ -217,71 +316,137 @@ function drawWater(layout) {
         );
 
         ctx.fill();
+
+        ctx.restore();
     }
 }
+
+// -----------------------------------------------------
+// RECURSOS
+// -----------------------------------------------------
 
 function drawResources(layout) {
     const { tileSize, offsetX, offsetY } = layout;
 
+    // Árvores.
     for (const tree of simulation.trees) {
         if (!tree.alive) continue;
 
         const x = offsetX + tree.x * tileSize;
         const y = offsetY + tree.y * tileSize;
 
-        ctx.fillStyle = CONFIG.graphics.treeTrunk;
+        ctx.save();
 
-        ctx.fillRect(
-            x - tileSize * 0.07,
-            y,
-            tileSize * 0.14,
-            tileSize * 0.35
-        );
-
-        ctx.fillStyle = CONFIG.graphics.treeColor;
+        ctx.fillStyle = "#00000025";
         ctx.beginPath();
-        ctx.arc(x, y - tileSize * 0.08, tileSize * 0.34, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = "#5f9553";
-        ctx.beginPath();
-
-        ctx.arc(
-            x - tileSize * 0.10,
-            y - tileSize * 0.18,
-            tileSize * 0.15,
+        ctx.ellipse(
+            x,
+            y + tileSize * 0.17,
+            tileSize * 0.34,
+            tileSize * 0.13,
+            0,
             0,
             Math.PI * 2
         );
-
         ctx.fill();
+
+        ctx.fillStyle = CONFIG.graphics.treeTrunk;
+        ctx.fillRect(
+            x - tileSize * 0.07,
+            y - tileSize * 0.02,
+            tileSize * 0.14,
+            tileSize * 0.38
+        );
+
+        ctx.fillStyle = "#1e482b";
+        ctx.beginPath();
+        ctx.arc(
+            x,
+            y - tileSize * 0.08,
+            tileSize * 0.37,
+            0,
+            Math.PI * 2
+        );
+        ctx.fill();
+
+        ctx.fillStyle = CONFIG.graphics.treeColor;
+        ctx.beginPath();
+        ctx.arc(
+            x - tileSize * 0.04,
+            y - tileSize * 0.14,
+            tileSize * 0.31,
+            0,
+            Math.PI * 2
+        );
+        ctx.fill();
+
+        ctx.fillStyle = "#6a9b56";
+        ctx.beginPath();
+        ctx.arc(
+            x - tileSize * 0.13,
+            y - tileSize * 0.22,
+            tileSize * 0.14,
+            0,
+            Math.PI * 2
+        );
+        ctx.fill();
+
+        ctx.restore();
     }
 
+    // Arbustos.
     for (const bush of simulation.bushes) {
         if (!bush.alive) continue;
 
         const x = offsetX + bush.x * tileSize;
         const y = offsetY + bush.y * tileSize;
 
-        ctx.fillStyle = CONFIG.graphics.bushColor;
-        ctx.beginPath();
-        ctx.arc(x, y, tileSize * 0.17, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.save();
 
-        ctx.fillStyle = "#b9d66c";
+        ctx.fillStyle = "#00000022";
         ctx.beginPath();
-
-        ctx.arc(
-            x + tileSize * 0.07,
-            y - tileSize * 0.04,
-            tileSize * 0.07,
+        ctx.ellipse(
+            x,
+            y + tileSize * 0.12,
+            tileSize * 0.22,
+            tileSize * 0.09,
+            0,
             0,
             Math.PI * 2
         );
-
         ctx.fill();
+
+        ctx.fillStyle = "#66833b";
+        ctx.beginPath();
+        ctx.arc(x, y, tileSize * 0.18, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = CONFIG.graphics.bushColor;
+        ctx.beginPath();
+        ctx.arc(
+            x - tileSize * 0.04,
+            y - tileSize * 0.04,
+            tileSize * 0.14,
+            0,
+            Math.PI * 2
+        );
+        ctx.fill();
+
+        ctx.fillStyle = "#c7dc79";
+        ctx.beginPath();
+        ctx.arc(
+            x + tileSize * 0.06,
+            y - tileSize * 0.07,
+            tileSize * 0.055,
+            0,
+            Math.PI * 2
+        );
+        ctx.fill();
+
+        ctx.restore();
     }
 
+    // Pedras.
     for (const stone of simulation.stones) {
         if (!stone.alive) continue;
 
@@ -289,7 +454,22 @@ function drawResources(layout) {
         const y = offsetY + stone.y * tileSize;
         const size = tileSize * 0.22;
 
-        ctx.fillStyle = CONFIG.graphics.stoneColor;
+        ctx.save();
+
+        ctx.fillStyle = "#00000030";
+        ctx.beginPath();
+        ctx.ellipse(
+            x,
+            y + size * 0.55,
+            size * 1.15,
+            size * 0.4,
+            0,
+            0,
+            Math.PI * 2
+        );
+        ctx.fill();
+
+        ctx.fillStyle = "#747d7d";
         ctx.beginPath();
 
         ctx.moveTo(x - size, y + size * 0.45);
@@ -301,7 +481,7 @@ function drawResources(layout) {
         ctx.closePath();
         ctx.fill();
 
-        ctx.fillStyle = "#d0d2d2";
+        ctx.fillStyle = CONFIG.graphics.stoneColor;
         ctx.beginPath();
 
         ctx.moveTo(x - size * 0.45, y - size * 0.25);
@@ -310,8 +490,14 @@ function drawResources(layout) {
 
         ctx.closePath();
         ctx.fill();
+
+        ctx.restore();
     }
 }
+
+// -----------------------------------------------------
+// CASAS
+// -----------------------------------------------------
 
 function drawHouses(layout) {
     const { tileSize, offsetX, offsetY } = layout;
@@ -320,48 +506,129 @@ function drawHouses(layout) {
         const x = offsetX + house.x * tileSize;
         const y = offsetY + house.y * tileSize;
 
-        // Aumentado em 25% em relação ao tamanho anterior.
-        const size = tileSize * 0.875;
+        // 10% maior que o tamanho usado na versão anterior.
+        const size = tileSize * 0.9625;
 
-        ctx.fillStyle = "#76543b";
+        ctx.save();
 
-        ctx.fillRect(
+        // Sombra da construção.
+        ctx.fillStyle = "#00000035";
+        ctx.beginPath();
+        ctx.ellipse(
+            x,
+            y + size * 0.35,
+            size * 0.55,
+            size * 0.18,
+            0,
+            0,
+            Math.PI * 2
+        );
+        ctx.fill();
+
+        // Paredes.
+        const wallGradient = ctx.createLinearGradient(
             x - size * 0.35,
-            y - size * 0.05,
-            size * 0.7,
-            size * 0.55
+            y,
+            x + size * 0.35,
+            y
         );
 
-        ctx.fillStyle = CONFIG.graphics.houseColor;
+        wallGradient.addColorStop(0, "#806044");
+        wallGradient.addColorStop(0.5, "#b58b5c");
+        wallGradient.addColorStop(1, "#78543c");
+
+        ctx.fillStyle = wallGradient;
+        ctx.fillRect(
+            x - size * 0.36,
+            y - size * 0.05,
+            size * 0.72,
+            size * 0.53
+        );
+
+        // Telhado.
+        ctx.fillStyle = "#754c35";
         ctx.beginPath();
 
-        ctx.moveTo(x - size * 0.48, y);
-        ctx.lineTo(x, y - size * 0.55);
-        ctx.lineTo(x + size * 0.48, y);
+        ctx.moveTo(x - size * 0.53, y);
+        ctx.lineTo(x, y - size * 0.61);
+        ctx.lineTo(x + size * 0.53, y);
 
         ctx.closePath();
         ctx.fill();
 
-        ctx.fillStyle = "#4b3829";
+        ctx.fillStyle = CONFIG.graphics.houseColor;
+        ctx.beginPath();
 
+        ctx.moveTo(x - size * 0.44, y - size * 0.02);
+        ctx.lineTo(x, y - size * 0.53);
+        ctx.lineTo(x + size * 0.44, y - size * 0.02);
+
+        ctx.closePath();
+        ctx.fill();
+
+        // Porta.
+        ctx.fillStyle = "#493326";
         ctx.fillRect(
             x - size * 0.09,
             y + size * 0.18,
             size * 0.18,
-            size * 0.32
+            size * 0.30
         );
+
+        // Janela.
+        ctx.fillStyle = "#e5c77d";
+        ctx.fillRect(
+            x + size * 0.19,
+            y + size * 0.10,
+            size * 0.10,
+            size * 0.10
+        );
+
+        ctx.strokeStyle = "#674a34";
+        ctx.lineWidth = Math.max(1, size * 0.025);
+        ctx.strokeRect(
+            x + size * 0.19,
+            y + size * 0.10,
+            size * 0.10,
+            size * 0.10
+        );
+
+        ctx.restore();
     }
 }
 
-function drawInhabitants(layout) {
+// -----------------------------------------------------
+// HABITANTES E FACÇÕES
+// -----------------------------------------------------
+
+function drawInhabitants(layout, interpolation = 0) {
     const { tileSize, offsetX, offsetY } = layout;
 
+    const factionById = new Map();
+
+    for (const faction of simulation.factions) {
+        factionById.set(faction.id, faction);
+    }
+
     for (const person of simulation.population) {
-        const x = offsetX + person.x * tileSize;
-        const y = offsetY + person.y * tileSize;
+        const alpha = Math.max(0, Math.min(1, interpolation));
+
+        const renderX =
+            person.prevX + (person.x - person.prevX) * alpha;
+
+        const renderY =
+            person.prevY + (person.y - person.prevY) * alpha;
+
+        const x = offsetX + renderX * tileSize;
+        const y = offsetY + renderY * tileSize;
 
         const radius = Math.max(4, tileSize * 0.32);
 
+        const faction = factionById.get(person.factionId);
+
+        ctx.save();
+
+        // Sombra no chão.
         ctx.fillStyle = "#00000055";
         ctx.beginPath();
 
@@ -377,6 +644,23 @@ function drawInhabitants(layout) {
 
         ctx.fill();
 
+        // Identificação visual da facção.
+        if (faction) {
+            ctx.strokeStyle = faction.color;
+            ctx.lineWidth = Math.max(2, tileSize * 0.09);
+
+            ctx.beginPath();
+            ctx.arc(
+                x,
+                y + radius * 0.35,
+                radius * 1.15,
+                0,
+                Math.PI * 2
+            );
+            ctx.stroke();
+        }
+
+        // Cabeça.
         ctx.fillStyle = "#e4c29a";
         ctx.beginPath();
 
@@ -390,14 +674,18 @@ function drawInhabitants(layout) {
 
         ctx.fill();
 
-        ctx.fillStyle = person.personality === "Explorador"
-            ? "#e6bd5d"
-            : person.personality === "Cooperativo"
-                ? "#72b6cf"
-                : person.personality === "Ambicioso"
-                    ? "#c37fce"
-                    : "#4779b6";
+        // Corpo.
+        let bodyColor = "#4779b6";
 
+        if (person.personality === "Explorador") {
+            bodyColor = "#e6bd5d";
+        } else if (person.personality === "Cooperativo") {
+            bodyColor = "#72b6cf";
+        } else if (person.personality === "Ambicioso") {
+            bodyColor = "#c37fce";
+        }
+
+        ctx.fillStyle = bodyColor;
         ctx.beginPath();
 
         ctx.ellipse(
@@ -412,6 +700,7 @@ function drawInhabitants(layout) {
 
         ctx.fill();
 
+        // Pernas.
         ctx.fillStyle = "#403a32";
         ctx.beginPath();
 
@@ -433,11 +722,29 @@ function drawInhabitants(layout) {
 
         ctx.fill();
 
+        // Pequeno indicador de grupo.
+        if (faction && tileSize >= 10) {
+            ctx.fillStyle = faction.color;
+            ctx.beginPath();
+            ctx.arc(
+                x + radius * 0.72,
+                y - radius * 0.75,
+                Math.max(2, tileSize * 0.10),
+                0,
+                Math.PI * 2
+            );
+            ctx.fill();
+        }
+
+        // Nome do habitante.
         if (tileSize >= 13) {
             ctx.fillStyle = "#ffffff";
             ctx.font = `bold ${Math.max(9, tileSize * 0.38)}px Arial`;
             ctx.textAlign = "center";
             ctx.textBaseline = "bottom";
+
+            ctx.shadowColor = "#000000";
+            ctx.shadowBlur = 3;
 
             ctx.fillText(
                 person.name.split(" ")[0],
@@ -445,8 +752,14 @@ function drawInhabitants(layout) {
                 y - radius * 1.35
             );
         }
+
+        ctx.restore();
     }
 }
+
+// -----------------------------------------------------
+// INTERFACE
+// -----------------------------------------------------
 
 function updateInterface() {
     const stats = simulation.getStats();
@@ -463,12 +776,28 @@ function updateInterface() {
     elements.males.textContent = stats.males;
     elements.maxPopulation.textContent = stats.maximumPopulation;
 
+    elements.groups.textContent = stats.groups;
+    elements.factions.textContent = stats.factions;
+
     elements.coordinates.textContent =
         `Mundo: ${simulation.width} × ${simulation.height}`;
 
-    if (simulation.events.length !== lastEventCount) {
-        lastEventCount = simulation.events.length;
+    const newestEvent = simulation.events[0]?.time ?? null;
+
+    if (newestEvent !== lastEventTime) {
+        lastEventTime = newestEvent;
         renderEvents();
+    }
+
+    const factionSignature = simulation.factions
+        .map(faction =>
+            `${faction.id}-${faction.members.length}-${faction.type}`
+        )
+        .join("|");
+
+    if (factionSignature !== lastFactionSignature) {
+        lastFactionSignature = factionSignature;
+        renderFactions();
     }
 }
 
@@ -496,6 +825,53 @@ function renderEvents() {
     }
 }
 
+function renderFactions() {
+    elements.factionList.innerHTML = "";
+
+    if (simulation.factions.length === 0) {
+        elements.factionList.innerHTML =
+            '<p class="empty-log">Ainda não existem grupos. Os habitantes poderão se unir conforme convivem no mundo.</p>';
+        return;
+    }
+
+    const orderedFactions = [...simulation.factions].sort(
+        (a, b) => b.members.length - a.members.length
+    );
+
+    for (const faction of orderedFactions) {
+        const item = document.createElement("div");
+        item.className = "faction-item";
+
+        const color = document.createElement("span");
+        color.className = "faction-color";
+        color.style.backgroundColor = faction.color;
+
+        const info = document.createElement("div");
+        info.className = "faction-info";
+
+        const name = document.createElement("span");
+        name.className = "faction-name";
+        name.textContent = faction.name;
+
+        const detail = document.createElement("span");
+        detail.className = "faction-detail";
+        detail.textContent = `${faction.type} • Desde o ano ${faction.createdYear}`;
+
+        const count = document.createElement("span");
+        count.className = "faction-count";
+        count.textContent = faction.members.length;
+
+        info.append(name, detail);
+        item.append(color, info, count);
+
+        elements.factionList.appendChild(item);
+    }
+}
+
+// -----------------------------------------------------
+// INICIAR E CONTROLAR A SIMULAÇÃO
+// -----------------------------------------------------
+
 function startSimulation() {
     if (running) return;
 
@@ -513,7 +889,9 @@ function startSimulation() {
 
     timeAccumulator = 0;
     lastUpdate = performance.now();
-    lastEventCount = -1;
+    lastStatsUpdate = 0;
+    lastEventTime = null;
+    lastFactionSignature = "";
 
     elements.welcome.classList.add("hidden");
     elements.ended.classList.add("hidden");
@@ -526,12 +904,14 @@ function startSimulation() {
     elements.speed.textContent = "1x Velocidade";
 
     elements.status.textContent = "Simulação em andamento";
-    elements.description.textContent = "Sua civilização está vivendo e evoluindo.";
+    elements.description.textContent =
+        "Sua civilização está vivendo e evoluindo.";
 
     document.querySelector(".status-dot").classList.add("running");
 
+    drawTerrainCache();
     updateInterface();
-    drawWorld();
+    drawWorld(0);
 }
 
 function pauseSimulation() {
@@ -541,28 +921,35 @@ function pauseSimulation() {
     simulation.running = !paused;
 
     timeAccumulator = 0;
+    lastUpdate = performance.now();
 
-    elements.pause.textContent = paused ? "▶ Continuar" : "Ⅱ Pausar";
+    elements.pause.textContent = paused
+        ? "▶ Continuar"
+        : "Ⅱ Pausar";
 
     elements.status.textContent = paused
         ? "Simulação pausada"
         : "Simulação em andamento";
 
-    document.querySelector(".status-dot").classList.toggle("running", !paused);
+    document.querySelector(".status-dot")
+        .classList.toggle("running", !paused);
 
-    drawWorld();
+    drawWorld(0);
 }
 
 function changeSpeed() {
     speedIndex = (speedIndex + 1) % speeds.length;
 
-    elements.speed.textContent = `${speeds[speedIndex]}x Velocidade`;
+    elements.speed.textContent =
+        `${speeds[speedIndex]}x Velocidade`;
 }
 
 function finishSimulation() {
     if (!running) return;
 
-    simulation.finish("A simulação foi finalizada pelo observador.");
+    simulation.finish(
+        "A simulação foi finalizada pelo observador."
+    );
 
     running = false;
     paused = false;
@@ -575,19 +962,22 @@ function showEndScreen() {
     elements.ended.classList.remove("hidden");
 
     elements.endMessage.textContent =
-        simulation.endMessage || "A história desta civilização chegou ao fim.";
+        simulation.endMessage
+        || "A história desta civilização chegou ao fim.";
 
     elements.status.textContent = "Simulação encerrada";
-    elements.description.textContent = "A história deste mundo foi concluída.";
+    elements.description.textContent =
+        "A história deste mundo foi concluída.";
 
     elements.pause.disabled = true;
     elements.speed.disabled = true;
     elements.finish.disabled = true;
 
-    document.querySelector(".status-dot").classList.remove("running");
+    document.querySelector(".status-dot")
+        .classList.remove("running");
 
     updateInterface();
-    drawWorld();
+    drawWorld(0);
 }
 
 function createNewWorld() {
@@ -612,13 +1002,20 @@ function createNewWorld() {
     elements.description.textContent =
         "Configure as regras e crie sua civilização.";
 
-    document.querySelector(".status-dot").classList.remove("running");
+    document.querySelector(".status-dot")
+        .classList.remove("running");
 
-    lastEventCount = -1;
+    lastEventTime = null;
+    lastFactionSignature = "";
 
+    drawTerrainCache();
     updateInterface();
-    drawWorld();
+    drawWorld(0);
 }
+
+// -----------------------------------------------------
+// TELA CHEIA
+// -----------------------------------------------------
 
 async function toggleFullscreen() {
     try {
@@ -645,9 +1042,11 @@ function updateFullscreenButton() {
     resizeCanvas();
 }
 
-function gameLoop(timestamp) {
-    let worldChanged = false;
+// -----------------------------------------------------
+// LOOP PRINCIPAL
+// -----------------------------------------------------
 
+function gameLoop(timestamp) {
     if (running && !paused && !simulation.finished) {
         const elapsed = Math.min(timestamp - lastUpdate, 250);
         lastUpdate = timestamp;
@@ -659,7 +1058,10 @@ function gameLoop(timestamp) {
         const tickDuration = CONFIG.simulation.tickDuration;
 
         let steps = 0;
-        const maximumStepsPerFrame = 100;
+
+        // Limita a quantidade de atualizações por quadro
+        // para evitar que o navegador fique preso em velocidades altas.
+        const maximumStepsPerFrame = 120;
 
         while (
             timeAccumulator >= tickDuration &&
@@ -670,7 +1072,6 @@ function gameLoop(timestamp) {
 
             timeAccumulator -= tickDuration;
             steps++;
-            worldChanged = true;
         }
 
         if (steps > 0 && timestamp - lastStatsUpdate > 300) {
@@ -681,16 +1082,27 @@ function gameLoop(timestamp) {
         if (simulation.finished) {
             running = false;
             showEndScreen();
-            worldChanged = false;
         }
     }
 
-    if (worldChanged) {
-        drawWorld();
-    }
+    // A tela é desenhada a cada quadro, mesmo quando não há
+    // uma nova atualização da simulação.
+    // Isso permite interpolar a posição dos habitantes.
+    const interpolation = running && !paused
+        ? Math.min(
+            1,
+            timeAccumulator / CONFIG.simulation.tickDuration
+        )
+        : 0;
+
+    drawWorld(interpolation);
 
     requestAnimationFrame(gameLoop);
 }
+
+// -----------------------------------------------------
+// EVENTOS DOS BOTÕES
+// -----------------------------------------------------
 
 elements.start.addEventListener("click", startSimulation);
 elements.pause.addEventListener("click", pauseSimulation);
@@ -700,7 +1112,11 @@ elements.newWorld.addEventListener("click", createNewWorld);
 elements.restart.addEventListener("click", createNewWorld);
 elements.fullscreen.addEventListener("click", toggleFullscreen);
 
-document.addEventListener("fullscreenchange", updateFullscreenButton);
+document.addEventListener(
+    "fullscreenchange",
+    updateFullscreenButton
+);
+
 window.addEventListener("resize", resizeCanvas);
 
 if ("ResizeObserver" in window) {
@@ -711,6 +1127,11 @@ if ("ResizeObserver" in window) {
     resizeObserver.observe(canvas.parentElement);
 }
 
+// -----------------------------------------------------
+// INICIALIZAÇÃO
+// -----------------------------------------------------
+
 updateInterface();
 resizeCanvas();
+
 requestAnimationFrame(gameLoop);

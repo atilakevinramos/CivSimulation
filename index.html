@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CiviSimulation</title>
+    <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+    <div class="app">
+        <header class="topbar">
+            <div class="brand">
+                <span class="brand-icon">🌍</span>
+                <div>
+                    <h1>CiviSimulation</h1>
+                    <p>Uma civilização, infinitas histórias</p>
+                </div>
+            </div>
+
+            <div class="top-status">
+                <span class="status-dot"></span>
+                <span id="status-text">Configurando mundo</span>
+            </div>
+        </header>
+
+        <main class="main-layout">
+            <section class="world-section">
+                <div class="world-toolbar">
+                    <div>
+                        <h2>Seu mundo</h2>
+                        <p id="world-description">
+                            Configure as regras e crie sua civilização.
+                        </p>
+                    </div>
+
+                    <div class="toolbar-actions">
+                        <button id="pause-button" class="control-button" disabled>
+                            Ⅱ Pausar
+                        </button>
+
+                        <button id="speed-button" class="control-button" disabled>
+                            1x Velocidade
+                        </button>
+
+                        <button id="fullscreen-button" class="control-button">
+                            ⛶ Tela cheia
+                        </button>
+                    </div>
+                </div>
+
+                <div class="world-frame">
+                    <canvas id="world-canvas"></canvas>
+
+                    <div id="welcome-overlay" class="welcome-overlay">
+                        <div class="setup-card">
+                            <div class="welcome-icon">🌱</div>
+
+                            <h2>Configure seu mundo</h2>
+
+                            <p class="setup-intro">
+                                Escolha as condições iniciais do experimento.
+                                Você poderá criar mundos completamente diferentes.
+                            </p>
+
+                            <div class="setup-grid">
+                                <label class="setup-field">
+                                    <span>População inicial</span>
+                                    <input
+                                        id="initial-population"
+                                        type="number"
+                                        min="2"
+                                        max="100"
+                                        value="12"
+                                    >
+                                    <small>Quantidade de humanos no início</small>
+                                </label>
+
+                                <label class="setup-field">
+                                    <span>Limite populacional</span>
+                                    <input
+                                        id="maximum-population"
+                                        type="number"
+                                        min="2"
+                                        max="100"
+                                        value="100"
+                                    >
+                                    <small>Máximo de habitantes permitidos</small>
+                                </label>
+
+                                <label class="setup-field">
+                                    <span>Distribuição de gênero</span>
+                                    <select id="gender-ratio">
+                                        <option value="balanced">
+                                            Equilibrada (50% / 50%)
+                                        </option>
+                                        <option value="moreWomen">
+                                            Mais mulheres (70%)
+                                        </option>
+                                        <option value="moreMen">
+                                            Mais homens (70%)
+                                        </option>
+                                    </select>
+                                </label>
+
+                                <label class="setup-field">
+                                    <span>Dificuldade de sobrevivência</span>
+                                    <select id="difficulty">
+                                        <option value="easy">Fácil</option>
+                                        <option value="normal" selected>Normal</option>
+                                        <option value="hard">Difícil</option>
+                                    </select>
+                                </label>
+
+                                <label class="setup-field">
+                                    <span>Taxa de reprodução</span>
+                                    <select id="reproduction">
+                                        <option value="low">Baixa</option>
+                                        <option value="normal" selected>Normal</option>
+                                        <option value="high">Alta</option>
+                                    </select>
+                                </label>
+
+                                <label class="setup-field">
+                                    <span>Quantidade de recursos</span>
+                                    <select id="resources">
+                                        <option value="scarce">Escassos</option>
+                                        <option value="normal" selected>Normais</option>
+                                        <option value="abundant">Abundantes</option>
+                                    </select>
+                                </label>
+
+                                <label class="setup-field setup-field-full">
+                                    <span>Fontes de água no mapa</span>
+                                    <select id="water-sources">
+                                        <option value="3">3 fontes</option>
+                                        <option value="5">5 fontes</option>
+                                        <option value="8" selected>8 fontes</option>
+                                        <option value="12">12 fontes</option>
+                                        <option value="16">16 fontes</option>
+                                    </select>
+                                </label>
+                            </div>
+
+                            <button id="start-button" class="primary-button setup-start">
+                                Criar mundo e iniciar
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="ended-overlay" class="ended-overlay hidden">
+                        <div class="welcome-card">
+                            <div class="welcome-icon">📜</div>
+                            <h2>Fim da simulação</h2>
+                            <p id="end-message">
+                                A história desta civilização chegou ao fim.
+                            </p>
+                            <button id="restart-button" class="primary-button">
+                                Configurar novo mundo
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="world-footer">
+                    <span>🌲 Árvores</span>
+                    <span>🫐 Alimentos</span>
+                    <span>🪨 Pedras</span>
+                    <span>💧 Água</span>
+                    <span>🏠 Casas</span>
+                    <span>🧑 Habitantes</span>
+                    <span>🏳️ Grupos e facções</span>
+                    <span id="world-coordinates">Mundo: aguardando</span>
+                </div>
+            </section>
+
+            <aside class="sidebar">
+                <section class="panel">
+                    <div class="panel-heading">
+                        <h3>Visão geral</h3>
+                        <span class="panel-icon">📊</span>
+                    </div>
+
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <span class="stat-label">População</span>
+                            <strong id="population-stat">0</strong>
+                            <small>Habitantes vivos</small>
+                        </div>
+
+                        <div class="stat-card">
+                            <span class="stat-label">Ano</span>
+                            <strong id="year-stat">0</strong>
+                            <small>Tempo decorrido</small>
+                        </div>
+
+                        <div class="stat-card">
+                            <span class="stat-label">Alimentos</span>
+                            <strong id="food-stat">0</strong>
+                            <small>Estoque comunitário</small>
+                        </div>
+
+                        <div class="stat-card">
+                            <span class="stat-label">Madeira</span>
+                            <strong id="wood-stat">0</strong>
+                            <small>Estoque comunitário</small>
+                        </div>
+
+                        <div class="stat-card">
+                            <span class="stat-label">Pedras</span>
+                            <strong id="stone-stat">0</strong>
+                            <small>Estoque comunitário</small>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="panel">
+                    <div class="panel-heading">
+                        <h3>Comunidade</h3>
+                        <span class="panel-icon">🏘️</span>
+                    </div>
+
+                    <div class="community-list">
+                        <div>
+                            <span>Casas construídas</span>
+                            <strong id="houses-stat">0</strong>
+                        </div>
+
+                        <div>
+                            <span>Nascimentos</span>
+                            <strong id="births-stat">0</strong>
+                        </div>
+
+                        <div>
+                            <span>Falecimentos</span>
+                            <strong id="deaths-stat">0</strong>
+                        </div>
+
+                        <div>
+                            <span>Mulheres</span>
+                            <strong id="females-stat">0</strong>
+                        </div>
+
+                        <div>
+                            <span>Homens</span>
+                            <strong id="males-stat">0</strong>
+                        </div>
+
+                        <div>
+                            <span>População máxima</span>
+                            <strong id="max-population-stat">0</strong>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="panel factions-panel">
+                    <div class="panel-heading">
+                        <h3>Grupos e facções</h3>
+                        <span class="panel-icon">🏳️</span>
+                    </div>
+
+                    <div class="faction-summary">
+                        <div>
+                            <span>Grupos</span>
+                            <strong id="groups-stat">0</strong>
+                        </div>
+
+                        <div>
+                            <span>Facções</span>
+                            <strong id="factions-stat">0</strong>
+                        </div>
+                    </div>
+
+                    <div id="faction-list" class="faction-list">
+                        <p class="empty-log">
+                            Ainda não existem grupos. Os habitantes poderão se unir
+                            conforme convivem no mundo.
+                        </p>
+                    </div>
+                </section>
+
+                <section class="panel history-panel">
+                    <div class="panel-heading">
+                        <h3>História do mundo</h3>
+                        <span class="panel-icon">📜</span>
+                    </div>
+
+                    <div id="event-log" class="event-log">
+                        <p class="empty-log">
+                            Os acontecimentos aparecerão aqui quando a simulação começar.
+                        </p>
+                    </div>
+                </section>
+
+                <section class="panel actions-panel">
+                    <button id="finish-button" class="secondary-button" disabled>
+                        Finalizar simulação
+                    </button>
+
+                    <button id="new-world-button" class="secondary-button">
+                        Configurar novo mundo
+                    </button>
+                </section>
+            </aside>
+        </main>
+
+        <footer class="app-footer">
+            <span>CiviSimulation</span>
+            <span>Observe. Evolua. Descubra.</span>
+        </footer>
+    </div>
+
+    <script type="module" src="./game.js"></script>
+</body>
+</html>

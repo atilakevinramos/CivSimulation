@@ -34,6 +34,13 @@ const SPRITE_PATHS = {
     barrel: `${ASSET_BASE}props/barrel.png`,
 
     // -------------------------------------------------
+    // ANIMAÇÕES DO CENÁRIO
+    // -------------------------------------------------
+
+    chimneySmoke: `${ASSET_BASE}animations/chimney_smoke.png`,
+    campfire: `${ASSET_BASE}animations/campfire.png`,
+
+    // -------------------------------------------------
     // ALDEÕES - REPOUSO
     // -------------------------------------------------
 

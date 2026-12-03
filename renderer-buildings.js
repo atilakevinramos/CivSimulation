@@ -64,6 +64,230 @@ function drawHouseFallback(ctx, x, y, size) {
     );
 }
 
+// -----------------------------------------------------
+// FUMAÇA ANIMADA DAS CASAS
+// -----------------------------------------------------
+
+function drawChimneySmoke(ctx, x, y, tileSize, houseIndex) {
+    const smoke = getSprite("chimneySmoke");
+
+    if (!smoke) return;
+
+    // O spritesheet possui 7 quadros horizontais.
+    const frameWidth = 16;
+    const frameHeight = 24;
+    const frameCount = 7;
+
+    const animationSpeed = 170;
+
+    // Cada casa recebe uma pequena diferença de tempo.
+    // Isso evita que todas soltem fumaça sincronizadas.
+    const frame = Math.floor(
+        performance.now() / animationSpeed + houseIndex * 1.7
+    ) % frameCount;
+
+    const drawWidth = tileSize * 0.48;
+    const drawHeight = tileSize * 0.72;
+
+    ctx.save();
+
+    ctx.globalAlpha = 0.88;
+    ctx.imageSmoothingEnabled = false;
+
+    // A fumaça aparece acima da região da chaminé.
+    ctx.drawImage(
+        smoke,
+        frame * frameWidth,
+        0,
+        frameWidth,
+        frameHeight,
+        x - tileSize * 0.28,
+        y - tileSize * 2.02,
+        drawWidth,
+        drawHeight
+    );
+
+    ctx.restore();
+}
+
+// -----------------------------------------------------
+// FOGUEIRA ANIMADA DO POVOADO
+// -----------------------------------------------------
+
+function findCampfirePosition(simulation) {
+    const referencePoints = simulation.houses.length > 0
+        ? simulation.houses
+        : simulation.population.filter(person => person.alive);
+
+    if (referencePoints.length === 0) return null;
+
+    const centerX = referencePoints.reduce(
+        (sum, item) => sum + item.x,
+        0
+    ) / referencePoints.length;
+
+    const centerY = referencePoints.reduce(
+        (sum, item) => sum + item.y,
+        0
+    ) / referencePoints.length;
+
+    // Procuramos um ponto próximo ao centro do povoado,
+    // evitando colocar a fogueira em cima de construções,
+    // recursos naturais ou fontes de água.
+    const candidates = [
+        { x: centerX + 2.0, y: centerY + 1.2 },
+        { x: centerX - 2.0, y: centerY + 1.2 },
+        { x: centerX + 1.5, y: centerY - 2.0 },
+        { x: centerX - 1.5, y: centerY - 2.0 },
+        { x: centerX + 2.5, y: centerY },
+        { x: centerX - 2.5, y: centerY }
+    ];
+
+    for (const candidate of candidates) {
+        if (
+            candidate.x < 1 ||
+            candidate.y < 1 ||
+            candidate.x > simulation.width - 1 ||
+            candidate.y > simulation.height - 1
+        ) {
+            continue;
+        }
+
+        const insideWater = simulation.waterSources.some(source => {
+            const dx = (candidate.x - source.x) / (source.radius * 1.3);
+            const dy = (candidate.y - source.y) / (source.radius * 0.9);
+
+            return dx * dx + dy * dy <= 1;
+        });
+
+        if (insideWater) continue;
+
+        const nearObject = [
+            ...simulation.trees,
+            ...simulation.bushes,
+            ...simulation.stones,
+            ...simulation.fruitPlants,
+            ...simulation.houses,
+            ...simulation.warehouses
+        ].some(object => {
+            if (object.alive === false) return false;
+
+            return Math.hypot(
+                candidate.x - object.x,
+                candidate.y - object.y
+            ) < 1.25;
+        });
+
+        if (nearObject) continue;
+
+        return candidate;
+    }
+
+    return null;
+}
+
+function drawCampfire(renderer, layout) {
+    const fire = getSprite("campfire");
+
+    if (!fire) return;
+
+    const { tileSize, offsetX, offsetY } = layout;
+    const simulation = renderer.simulation;
+
+    const position = findCampfirePosition(simulation);
+
+    if (!position) return;
+
+    // O spritesheet possui 6 quadros horizontais.
+    const frameWidth = 24;
+    const frameHeight = 26;
+    const frameCount = 6;
+
+    const animationSpeed = 125;
+
+    const frame = Math.floor(
+        performance.now() / animationSpeed
+    ) % frameCount;
+
+    const x = offsetX + position.x * tileSize;
+    const y = offsetY + position.y * tileSize;
+
+    const drawWidth = tileSize * 0.92;
+    const drawHeight = tileSize * 1.02;
+
+    ctxDrawCampfire(
+        renderer.ctx,
+        fire,
+        frame,
+        frameWidth,
+        frameHeight,
+        x,
+        y,
+        drawWidth,
+        drawHeight
+    );
+}
+
+function ctxDrawCampfire(
+    ctx,
+    image,
+    frame,
+    frameWidth,
+    frameHeight,
+    x,
+    y,
+    drawWidth,
+    drawHeight
+) {
+    ctx.save();
+
+    // Pequena iluminação quente embaixo da chama.
+    const glow = ctx.createRadialGradient(
+        x,
+        y - drawHeight * 0.35,
+        1,
+        x,
+        y - drawHeight * 0.35,
+        drawWidth * 0.85
+    );
+
+    glow.addColorStop(0, "#ffb34755");
+    glow.addColorStop(1, "#ff8c0000");
+
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.ellipse(
+        x,
+        y - drawHeight * 0.35,
+        drawWidth * 0.85,
+        drawHeight * 0.55,
+        0,
+        0,
+        Math.PI * 2
+    );
+    ctx.fill();
+
+    ctx.imageSmoothingEnabled = false;
+
+    ctx.drawImage(
+        image,
+        frame * frameWidth,
+        0,
+        frameWidth,
+        frameHeight,
+        x - drawWidth / 2,
+        y - drawHeight,
+        drawWidth,
+        drawHeight
+    );
+
+    ctx.restore();
+}
+
+// -----------------------------------------------------
+// CASAS
+// -----------------------------------------------------
+
 export function drawHouses(renderer, layout) {
     const { tileSize, offsetX, offsetY } = layout;
     const ctx = renderer.ctx;
@@ -73,6 +297,8 @@ export function drawHouses(renderer, layout) {
         "houseBlue",
         "houseGreen"
     ];
+
+    let houseIndex = 0;
 
     for (const house of renderer.simulation.houses) {
         const x = offsetX + house.x * tileSize;
@@ -116,9 +342,27 @@ export function drawHouses(renderer, layout) {
             drawHouseFallback(ctx, x, y, tileSize);
         }
 
+        // Fumaça animada acima da casa.
+        drawChimneySmoke(
+            ctx,
+            x,
+            y,
+            tileSize,
+            houseIndex
+        );
+
         ctx.restore();
+
+        houseIndex++;
     }
+
+    // Uma fogueira decorativa próxima ao centro do povoado.
+    drawCampfire(renderer, layout);
 }
+
+// -----------------------------------------------------
+// ARMAZÉNS
+// -----------------------------------------------------
 
 export function drawWarehouses(renderer, layout) {
     const { tileSize, offsetX, offsetY } = layout;

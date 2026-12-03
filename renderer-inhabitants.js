@@ -244,9 +244,9 @@ function drawCharacter(
 
             ctx.save();
 
-            // Brilho suave ao redor da silhueta.
+            // Brilho proporcional ao tamanho do personagem.
             ctx.shadowColor = factionColor;
-            ctx.shadowBlur = Math.max(4, size * 0.18);
+            ctx.shadowBlur = Math.max(1, size * 0.18);
 
             ctx.globalAlpha = 0.95;
 
@@ -371,7 +371,9 @@ export function drawInhabitants(renderer, layout, interpolation = 0) {
         const x = offsetX + renderX * tileSize;
         const y = offsetY + renderY * tileSize;
 
-        const radius = Math.max(4, tileSize * 0.32);
+        // O tamanho acompanha proporcionalmente o tile.
+        const radius = tileSize * 0.32;
+
         const faction = factionById.get(person.factionId);
 
         const factionColor = faction ? faction.color : null;
@@ -387,7 +389,9 @@ export function drawInhabitants(renderer, layout, interpolation = 0) {
             movement.isMoving
         );
 
-        const characterSize = Math.max(12, tileSize * 1.05);
+        // Remove o tamanho mínimo fixo que aumentava os
+        // personagens visualmente nos mapas maiores.
+        const characterSize = Math.max(1, tileSize * 1.05);
 
         const walkingBob = movement.isMoving
             ? Math.sin(

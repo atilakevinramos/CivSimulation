@@ -17,6 +17,12 @@ export const WORLD_SIZES = [
         label: "Grande — 150 × 130",
         width: 150,
         height: 130
+    },
+    {
+        id: "huge",
+        label: "Enorme — 180 × 150",
+        width: 180,
+        height: 150
     }
 ];
 
@@ -35,7 +41,6 @@ export const CONFIG = {
     },
 
     simulation: {
-        // Atualizações mais frequentes para a movimentação ficar suave.
         tickDuration: 100,
         yearLength: 300,
         startingAge: 18,
@@ -45,7 +50,6 @@ export const CONFIG = {
     },
 
     inhabitants: {
-        // Valores ajustados para o novo intervalo de atualização.
         hungerRate: 0.045,
         thirstRate: 0.045,
         energyLoss: 0.025,
@@ -57,8 +61,6 @@ export const CONFIG = {
         stonePerRock: 3,
         houseCost: 15,
         housePopulation: 4,
-
-        // Movimento proporcional ao novo intervalo de atualização.
         movementSpeed: 0.022
     },
 
@@ -68,6 +70,7 @@ export const CONFIG = {
         factionMinimum: 4,
         formationDistance: 5.5,
         joiningDistance: 7,
+
         colors: [
             "#e5a84b",
             "#65a9d1",
@@ -105,6 +108,7 @@ export const CONFIG = {
             "#60864c",
             "#557943"
         ],
+
         treeColor: "#285735",
         treeTrunk: "#765039",
         bushColor: "#8caa4e",

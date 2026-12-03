@@ -1,22 +1,24 @@
 
-import { getSprite } from "./renderer-assets.js";
-
-// Verifica se existe uma rua em determinada posição.
 function hasRoad(roadPositions, x, y) {
     return roadPositions.has(`${x},${y}`);
 }
 
-// Desenha uma parte conectada da rua.
-// As extensões laterais fazem os caminhos se encontrarem
-// sem deixar espaços nos cruzamentos.
-function drawRoadShape(ctx, x, y, tileSize, roadPositions, road, width, color) {
+function drawRoadShape(
+    ctx,
+    x,
+    y,
+    tileSize,
+    roadPositions,
+    road,
+    width,
+    color
+) {
     const centerX = x + tileSize / 2;
     const centerY = y + tileSize / 2;
     const halfWidth = width / 2;
 
     ctx.fillStyle = color;
 
-    // Centro do caminho.
     ctx.fillRect(
         centerX - halfWidth,
         centerY - halfWidth,
@@ -24,7 +26,6 @@ function drawRoadShape(ctx, x, y, tileSize, roadPositions, road, width, color) {
         width
     );
 
-    // Conexões com os tiles vizinhos.
     if (hasRoad(roadPositions, road.x - 1, road.y)) {
         ctx.fillRect(
             x,
@@ -62,9 +63,34 @@ function drawRoadShape(ctx, x, y, tileSize, roadPositions, road, width, color) {
     }
 }
 
-function drawRoadTile(ctx, x, y, tileSize, roadPositions, road, index) {
-    // Faixa externa: borda escura de terra compactada.
-    const outerWidth = tileSize * 0.76;
+function drawRoadTile(
+    ctx,
+    x,
+    y,
+    tileSize,
+    roadPositions,
+    road,
+    index
+) {
+    const roadWidth = road.width ?? 0.76;
+
+    const widthMultiplier = roadWidth;
+
+    const outerWidth = tileSize * widthMultiplier;
+    const innerWidth = tileSize * widthMultiplier * 0.80;
+
+    const isMain = road.type === "main";
+    const isOrganic = road.type === "organic";
+
+    const outerColor = isMain
+        ? "#57402c"
+        : "#62472f";
+
+    const innerColor = isMain
+        ? "#a38459"
+        : isOrganic
+            ? "#8c714d"
+            : "#98764f";
 
     drawRoadShape(
         ctx,
@@ -74,11 +100,8 @@ function drawRoadTile(ctx, x, y, tileSize, roadPositions, road, index) {
         roadPositions,
         road,
         outerWidth,
-        "#62472f"
+        outerColor
     );
-
-    // Faixa interna: terra mais clara.
-    const innerWidth = tileSize * 0.62;
 
     drawRoadShape(
         ctx,
@@ -88,15 +111,17 @@ function drawRoadTile(ctx, x, y, tileSize, roadPositions, road, index) {
         roadPositions,
         road,
         innerWidth,
-        "#98764f"
+        innerColor
     );
 
-    // Variação discreta para a rua não parecer uma faixa lisa.
     const seed = Math.abs(
         (road.x * 17 + road.y * 31 + index * 13) % 7
     );
 
-    const detailSize = Math.max(1, tileSize * 0.045);
+    const detailSize = Math.max(
+        1,
+        tileSize * 0.045
+    );
 
     ctx.fillStyle = "#d5b58a88";
 
@@ -124,25 +149,29 @@ export function drawCityRoads(renderer, layout) {
     const { tileSize, offsetX, offsetY } = layout;
 
     for (const city of simulation.cities || []) {
-        if (!city.roads || city.roads.length === 0) continue;
+        if (!city.roads || city.roads.length === 0) {
+            continue;
+        }
 
         ctx.save();
 
-        // Cria um índice para localizar rapidamente
-        // as ruas vizinhas de cada trecho.
         const roadPositions = new Set(
             city.roads.map(road => `${road.x},${road.y}`)
         );
 
-        // Limite territorial da cidade.
         const faction = simulation.factions.find(item =>
             item.id === city.factionId
         );
 
         if (faction) {
+            const radius = 7 + city.developmentLevel * 2;
+
             ctx.strokeStyle = faction.color;
             ctx.globalAlpha = 0.30;
-            ctx.lineWidth = Math.max(1, tileSize * 0.045);
+            ctx.lineWidth = Math.max(
+                1,
+                tileSize * 0.045
+            );
 
             ctx.setLineDash([
                 tileSize * 0.35,
@@ -150,18 +179,16 @@ export function drawCityRoads(renderer, layout) {
             ]);
 
             ctx.strokeRect(
-                offsetX + (city.centerX - 7) * tileSize,
-                offsetY + (city.centerY - 7) * tileSize,
-                tileSize * 14,
-                tileSize * 14
+                offsetX + (city.centerX - radius) * tileSize,
+                offsetY + (city.centerY - radius) * tileSize,
+                tileSize * radius * 2,
+                tileSize * radius * 2
             );
 
             ctx.setLineDash([]);
             ctx.globalAlpha = 1;
         }
 
-        // Desenha primeiro as bordas e depois o interior
-        // de cada trecho, mantendo as ruas conectadas.
         for (let index = 0; index < city.roads.length; index++) {
             const road = city.roads[index];
 

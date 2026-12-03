@@ -68,19 +68,14 @@ function drawCharacter(ctx, image, x, y, size, person, isMoving) {
         return false;
     }
 
-    const frameHeight = image.naturalHeight;
+    // Cada quadro dos personagens mede exatamente 24x32 pixels.
+    const frameWidth = 24;
+    const frameHeight = 32;
 
-    // Descobre automaticamente a quantidade de quadros.
-    // Repouso: 4 quadros.
-    // Caminhada: 6 quadros.
-    const frameCount = Math.round(
-        image.naturalWidth / image.naturalHeight
-    );
+    // Descobre a quantidade de quadros pela largura real do arquivo.
+    const frameCount = Math.floor(image.naturalWidth / frameWidth);
 
-    // Calcula a largura correta de cada quadro.
-    const frameWidth = image.naturalWidth / frameCount;
-
-    if (!frameWidth || !frameHeight || frameCount < 1) {
+    if (frameCount < 1 || image.naturalHeight < frameHeight) {
         return false;
     }
 
@@ -95,7 +90,6 @@ function drawCharacter(ctx, image, x, y, size, person, isMoving) {
 
     const sourceX = currentFrame * frameWidth;
 
-    // Mantém a proporção original do desenho.
     const characterHeight = size;
     const characterWidth = size * (frameWidth / frameHeight);
 

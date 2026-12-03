@@ -68,18 +68,32 @@ export function regrowResources(simulation) {
     const multiplier = simulation.getResourceMultiplier();
     const resourceScale = simulation.resourceScale ?? 1;
 
+    const woodScarcity = simulation.getResourceScarcityMultiplier("wood");
+    const stoneScarcity = simulation.getResourceScarcityMultiplier("stone");
+
     const treeTarget =
-        CONFIG.world.initialTrees * multiplier * resourceScale;
+        CONFIG.world.initialTrees *
+        multiplier *
+        resourceScale *
+        woodScarcity;
 
     const bushTarget =
-        CONFIG.world.initialBushes * multiplier * resourceScale;
+        CONFIG.world.initialBushes *
+        multiplier *
+        resourceScale;
 
     const stoneTarget =
-        CONFIG.world.initialStones * multiplier * resourceScale;
+        CONFIG.world.initialStones *
+        multiplier *
+        resourceScale *
+        stoneScarcity;
 
     // Árvores.
     if (treeCount < treeTarget * 0.75) {
-        const amount = Math.max(1, Math.round(3 * resourceScale));
+        const amount = Math.max(
+            1,
+            Math.round(3 * resourceScale * woodScarcity)
+        );
 
         for (let i = 0; i < amount; i++) {
             const position = simulation.findAvailablePosition(
@@ -127,7 +141,10 @@ export function regrowResources(simulation) {
 
     // Pedras.
     if (stoneCount < stoneTarget * 0.75) {
-        const amount = Math.max(1, Math.round(2 * resourceScale));
+        const amount = Math.max(
+            1,
+            Math.round(2 * resourceScale * stoneScarcity)
+        );
 
         for (let i = 0; i < amount; i++) {
             const position = simulation.findAvailablePosition(
@@ -159,6 +176,21 @@ export function tryBirths(simulation) {
 }
 
 // -----------------------------------------------------
+// CONTROLE DO LIMITE DE FACÇÕES
+// -----------------------------------------------------
+
+function getActiveFactionCount(simulation) {
+    return simulation.factions.filter(
+        faction => faction.type === "Facção"
+    ).length;
+}
+
+function canCreateFaction(simulation) {
+    return getActiveFactionCount(simulation) <
+        simulation.settings.maximumFactions;
+}
+
+// -----------------------------------------------------
 // GRUPOS E FACÇÕES
 // -----------------------------------------------------
 
@@ -175,7 +207,7 @@ export function updateFactions(simulation) {
         );
     }
 
-    // Facções com menos de dois integrantes deixam de existir.
+    // Organizações com menos de dois integrantes deixam de existir.
     simulation.factions = simulation.factions.filter(faction => {
         if (faction.members.length >= 2) return true;
 
@@ -263,13 +295,6 @@ export function updateFactions(simulation) {
     }
 
     // Atualiza o tipo das organizações.
-    //
-    // Uma facção que já conquistou esse status permanece
-    // como facção mesmo que perca alguns integrantes.
-    // Ela só deixa de existir quando chega a menos de 2 membros.
-    //
-    // Isso evita alternância entre Grupo e Facção e impede
-    // que a mesma organização seja contada várias vezes.
     for (const faction of simulation.factions) {
         if (typeof faction.createdAsGroup !== "boolean") {
             faction.createdAsGroup = faction.type === "Grupo";
@@ -284,7 +309,8 @@ export function updateFactions(simulation) {
 
         if (
             faction.type !== "Facção" &&
-            hasMinimumMembers
+            hasMinimumMembers &&
+            canCreateFaction(simulation)
         ) {
             faction.type = "Facção";
 
@@ -332,8 +358,11 @@ export function createFaction(simulation, members) {
         (simulation.nextFactionId - 1) % colors.length
     ];
 
+    const canBecomeFaction = canCreateFaction(simulation);
+
     const createdAsGroup =
-        members.length < CONFIG.factions.factionMinimum;
+        members.length < CONFIG.factions.factionMinimum ||
+        !canBecomeFaction;
 
     const faction = {
         id: simulation.nextFactionId++,
@@ -362,8 +391,6 @@ export function createFaction(simulation, members) {
 
     simulation.factions.push(faction);
 
-    // A nova organização recebe parte dos recursos comunitários
-    // somente se já nascer como facção independente.
     initializeFactionEconomy(simulation, faction);
 
     if (faction.type === "Facção") {
@@ -378,5 +405,14 @@ export function createFaction(simulation, members) {
         simulation.addEvent(
             `🤝 Um novo grupo surgiu: ${faction.name}, com ${members.length} integrantes.`
         );
+
+        if (
+            members.length >= CONFIG.factions.factionMinimum &&
+            !canBecomeFaction
+        ) {
+            simulation.addEvent(
+                `🔒 ${faction.name} continuará como grupo porque o limite de ${simulation.settings.maximumFactions} facções já foi atingido.`
+            );
+        }
     }
 }

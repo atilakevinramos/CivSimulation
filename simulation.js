@@ -1,4 +1,3 @@
-
 import { CONFIG, PERSONALITIES, NAMES, WORLD_SIZES } from "./data.js";
 
 import {
@@ -27,6 +26,11 @@ import {
 
 import { generateFinalReport } from "./simulation-report.js";
 
+import {
+    updateDisasters,
+    updateDisasterEffects
+} from "./simulation-disasters.js";
+
 function random(min, max) {
     return Math.random() * (max - min) + min;
 }
@@ -42,12 +46,6 @@ function shuffle(array) {
     return result;
 }
 
-/*
- * LIMPEZA DE RECURSOS ESGOTADOS
- *
- * Remove objetos marcados como mortos sem criar um novo array.
- * A ordem dos recursos vivos é preservada.
- */
 function compactDeadResources(resources) {
     let writeIndex = 0;
 
@@ -80,6 +78,9 @@ export class Simulation {
             maximumPopulation: Number(
                 settings.maximumPopulation ?? CONFIG.world.maximumPopulation
             ),
+            maximumFactions: Number(
+                settings.maximumFactions ?? CONFIG.factions.maximumCount
+            ),
             difficulty: settings.difficulty ?? "normal",
             reproduction: settings.reproduction ?? "normal",
             resources: settings.resources ?? "normal",
@@ -87,17 +88,40 @@ export class Simulation {
                 settings.waterSources ?? CONFIG.world.initialWaterSources
             ),
             genderRatio: settings.genderRatio ?? "balanced",
-            mapSize: settings.mapSize ?? "small"
+            mapSize: settings.mapSize ?? "small",
+            woodScarcity: Number(settings.woodScarcity ?? 0),
+            stoneScarcity: Number(settings.stoneScarcity ?? 0),
+            disasters: settings.disasters ?? "normal"
         };
 
         this.settings.initialPopulation = Math.max(
             2,
-            Math.min(100, this.settings.initialPopulation)
+            Math.min(300, this.settings.initialPopulation)
         );
 
         this.settings.maximumPopulation = Math.max(
             this.settings.initialPopulation,
-            Math.min(100, this.settings.maximumPopulation)
+            Math.min(300, this.settings.maximumPopulation)
+        );
+
+        this.settings.maximumFactions = Math.max(
+            1,
+            Math.min(5, this.settings.maximumFactions)
+        );
+
+        this.settings.waterSources = Math.max(
+            1,
+            Math.min(10, this.settings.waterSources)
+        );
+
+        this.settings.woodScarcity = Math.max(
+            0,
+            Math.min(100, this.settings.woodScarcity)
+        );
+
+        this.settings.stoneScarcity = Math.max(
+            0,
+            Math.min(100, this.settings.stoneScarcity)
         );
 
         const selectedMap = WORLD_SIZES.find(
@@ -124,7 +148,6 @@ export class Simulation {
         this.warehouses = [];
         this.fruitPlants = [];
 
-        // Cidades, ruas e postes pertencem ao mundo.
         this.cities = [];
 
         this.totalFruitTreesPlanted = 0;
@@ -147,12 +170,29 @@ export class Simulation {
             hunger: 0,
             thirst: 0,
             exhaustion: 0,
-            health: 0
+            health: 0,
+            disaster: 0
         };
 
         this.totalGroupsCreated = 0;
         this.totalFactionsCreated = 0;
         this.groupsPromotedToFaction = 0;
+
+        this.disasterHistory = [];
+        this.disasterEffects = [];
+
+        this.disasterStats = {
+            total: 0,
+            floods: 0,
+            meteors: 0,
+            peopleKilled: 0,
+            peopleInjured: 0,
+            housesDestroyed: 0,
+            warehousesDestroyed: 0,
+            farmsDestroyed: 0,
+            citiesDestroyed: 0,
+            resourcesDestroyed: 0
+        };
 
         this.nextId = 1;
         this.nextFactionId = 1;
@@ -188,6 +228,42 @@ export class Simulation {
         this.addEvent(
             `🎯 Limite populacional: ${this.settings.maximumPopulation} habitantes.`
         );
+
+        this.addEvent(
+            `🏳️ Limite de facções independentes: ${this.settings.maximumFactions}.`
+        );
+
+        this.addEvent(
+            `🪵 Escassez de madeira: ${this.settings.woodScarcity}%.`
+        );
+
+        this.addEvent(
+            `🪨 Escassez de pedra: ${this.settings.stoneScarcity}%.`
+        );
+
+        const disasterNames = {
+            off: "Desativadas",
+            normal: "Normais",
+            frequent: "Frequentes"
+        };
+
+        this.addEvent(
+            `🌪️ Catástrofes naturais: ${disasterNames[this.settings.disasters] || "Normais"}.`
+        );
+    }
+
+    // -----------------------------------------------------
+    // ESCASSEZ DE RECURSOS
+    // -----------------------------------------------------
+
+    getResourceScarcityMultiplier(type) {
+        const scarcity = type === "wood"
+            ? this.settings.woodScarcity
+            : this.settings.stoneScarcity;
+
+        // Mesmo com escassez máxima, permanece uma pequena
+        // quantidade de recursos para evitar um bloqueio total.
+        return 1 - (scarcity / 100) * 0.90;
     }
 
     // -----------------------------------------------------
@@ -204,12 +280,10 @@ export class Simulation {
             return false;
         }
 
-        // Não permite construções ou recursos sobre ruas.
         if (isRoadPosition(this, x, y)) {
             return false;
         }
 
-        // Verifica fontes de água.
         for (const source of this.waterSources) {
             const waterRadiusX = source.radius * 1.3 + radius;
             const waterRadiusY = source.radius * 0.9 + radius;
@@ -222,7 +296,6 @@ export class Simulation {
             }
         }
 
-        // Verifica objetos existentes.
         const checkObjects = (objects, objectRadius) => {
             for (const object of objects) {
                 if (object.alive === false) continue;
@@ -336,7 +409,9 @@ export class Simulation {
             this.getResourceMultiplier() * this.resourceScale;
 
         const treeCount = Math.round(
-            CONFIG.world.initialTrees * multiplier
+            CONFIG.world.initialTrees *
+            multiplier *
+            this.getResourceScarcityMultiplier("wood")
         );
 
         const bushCount = Math.round(
@@ -344,10 +419,13 @@ export class Simulation {
         );
 
         const stoneCount = Math.round(
-            CONFIG.world.initialStones * multiplier
+            CONFIG.world.initialStones *
+            multiplier *
+            this.getResourceScarcityMultiplier("stone")
         );
 
-        // Primeiro criamos a água.
+        // Fontes de água: a quantidade é configurável,
+        // mantendo o formato visual existente.
         for (let i = 0; i < this.settings.waterSources; i++) {
             let position = null;
             const radius = random(1.5, 2.5);
@@ -445,7 +523,9 @@ export class Simulation {
         );
 
         this.wood = Math.round(
-            CONFIG.world.initialWood * this.getResourceMultiplier()
+            CONFIG.world.initialWood *
+            this.getResourceMultiplier() *
+            this.getResourceScarcityMultiplier("wood")
         );
     }
 
@@ -565,9 +645,13 @@ export class Simulation {
 
         this.tick++;
 
+        updateDisasterEffects(this);
+
         if (this.tick % CONFIG.simulation.yearLength === 0) {
             this.year++;
-            this.yearlyUpdate();
+
+            yearlyUpdate(this);
+            updateDisasters(this);
         }
 
         for (const person of this.population) {
@@ -586,7 +670,6 @@ export class Simulation {
 
         this.removeDead();
 
-        // As cidades administram suas próprias construções.
         this.updateCities();
 
         this.checkPopulation();
@@ -628,8 +711,6 @@ export class Simulation {
         updateCities(this);
     }
 
-    // Mantemos estes métodos para preservar compatibilidade
-    // com outras partes do projeto que possam chamá-los.
     tryBuildHouse() {
         this.updateCities();
     }
@@ -703,9 +784,6 @@ export class Simulation {
     removeDead() {
         this.population = this.population.filter(person => person.alive);
 
-        // Recursos são compactados uma vez por ano, não a cada tick.
-        // Isso evita que objetos esgotados se acumulem indefinidamente
-        // e reduz o trabalho do renderizador e das buscas espaciais.
         if (this.tick % CONFIG.simulation.yearLength !== 0) {
             return;
         }

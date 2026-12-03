@@ -69,7 +69,7 @@
                                         id="initial-population"
                                         type="number"
                                         min="2"
-                                        max="100"
+                                        max="300"
                                         value="12"
                                     >
                                     <small>Quantidade de humanos no início</small>
@@ -81,10 +81,22 @@
                                         id="maximum-population"
                                         type="number"
                                         min="2"
-                                        max="100"
-                                        value="100"
+                                        max="300"
+                                        value="300"
                                     >
                                     <small>Máximo de habitantes permitidos</small>
+                                </label>
+
+                                <label class="setup-field">
+                                    <span>Limite de facções</span>
+                                    <input
+                                        id="maximum-factions"
+                                        type="number"
+                                        min="1"
+                                        max="5"
+                                        value="5"
+                                    >
+                                    <small>Máximo de facções independentes ativas</small>
                                 </label>
 
                                 <label class="setup-field">
@@ -121,7 +133,7 @@
                                 </label>
 
                                 <label class="setup-field">
-                                    <span>Quantidade de recursos</span>
+                                    <span>Quantidade geral de recursos</span>
                                     <select id="resources">
                                         <option value="scarce">Escassos</option>
                                         <option value="normal" selected>Normais</option>
@@ -129,15 +141,59 @@
                                     </select>
                                 </label>
 
-                                <label class="setup-field setup-field-full">
+                                <label class="setup-field">
                                     <span>Fontes de água no mapa</span>
                                     <select id="water-sources">
+                                        <option value="1">1 fonte</option>
+                                        <option value="2">2 fontes</option>
                                         <option value="3">3 fontes</option>
+                                        <option value="4">4 fontes</option>
                                         <option value="5">5 fontes</option>
+                                        <option value="6">6 fontes</option>
+                                        <option value="7">7 fontes</option>
                                         <option value="8" selected>8 fontes</option>
-                                        <option value="12">12 fontes</option>
-                                        <option value="16">16 fontes</option>
+                                        <option value="9">9 fontes</option>
+                                        <option value="10">10 fontes</option>
                                     </select>
+                                    <small>Quantidade de formações de água no mundo</small>
+                                </label>
+
+                                <label class="setup-field">
+                                    <span>Escassez de madeira: <strong id="wood-scarcity-value">0</strong>%</span>
+                                    <input
+                                        id="wood-scarcity"
+                                        type="range"
+                                        min="0"
+                                        max="100"
+                                        step="1"
+                                        value="0"
+                                    >
+                                    <small>0 = normal • 100 = extremamente escassa</small>
+                                </label>
+
+                                <label class="setup-field">
+                                    <span>Escassez de pedra: <strong id="stone-scarcity-value">0</strong>%</span>
+                                    <input
+                                        id="stone-scarcity"
+                                        type="range"
+                                        min="0"
+                                        max="100"
+                                        step="1"
+                                        value="0"
+                                    >
+                                    <small>0 = normal • 100 = extremamente escassa</small>
+                                </label>
+
+                                <label class="setup-field setup-field-full">
+                                    <span>Catástrofes naturais</span>
+                                    <select id="disasters">
+                                        <option value="off">Desativadas</option>
+                                        <option value="normal" selected>Normais</option>
+                                        <option value="frequent">Frequentes</option>
+                                    </select>
+                                    <small>
+                                        Enchentes e impactos de meteoros poderão atingir o mundo.
+                                    </small>
                                 </label>
                             </div>
 

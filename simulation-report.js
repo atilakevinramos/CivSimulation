@@ -34,6 +34,12 @@ export function generateFinalReport(simulation) {
         moreMen: "Mais homens"
     };
 
+    const disasterNames = {
+        off: "Desativadas",
+        normal: "Normais",
+        frequent: "Frequentes"
+    };
+
     const livingIds = new Set(
         simulation.population.map(person => person.id)
     );
@@ -53,13 +59,6 @@ export function generateFinalReport(simulation) {
         faction => faction.type === "Facção"
     );
 
-    /*
-     * Identifica a organização econômica de cada habitante.
-     *
-     * Facções possuem estoque independente.
-     * Grupos e habitantes sem organização utilizam
-     * o estoque comunitário.
-     */
     const factionById = new Map(
         simulation.factions.map(faction => [
             faction.id,
@@ -86,9 +85,6 @@ export function generateFinalReport(simulation) {
     const communityEconomyPopulation =
         groupPopulation + unaffiliatedPopulation;
 
-    /*
-     * Relatório individual das organizações.
-     */
     const organizationLines = activeOrganizations.length > 0
         ? activeOrganizations.map(faction => {
             const warehouses = simulation.warehouses.filter(
@@ -186,10 +182,6 @@ export function generateFinalReport(simulation) {
             ? "Nenhuma crise alimentar registrada."
             : `Ano ${firstFoodCrisisYear}, com ${firstFoodCrisisPopulation} habitante(s), no tick ${firstFoodCrisisTick}.`;
 
-    /*
-     * Soma somente os estoques das facções independentes.
-     * Os grupos não possuem uma economia própria.
-     */
     const totalFactionFood = activeFactions.reduce(
         (total, faction) =>
             total + (faction.economy?.food || 0),
@@ -208,12 +200,6 @@ export function generateFinalReport(simulation) {
         0
     );
 
-    /*
-     * Capacidade comunitária.
-     *
-     * A função considera apenas os armazéns comunitários,
-     * sem somar os armazéns pertencentes às facções.
-     */
     const communityStorageCapacity = getFoodStorageCapacity(
         simulation,
         null
@@ -222,6 +208,28 @@ export function generateFinalReport(simulation) {
     const communityWarehouseCount = simulation.warehouses.filter(
         warehouse => warehouse.factionId === null ||
             warehouse.factionId === undefined
+    ).length;
+
+    const disasterStats = simulation.disasterStats || {};
+
+    const disasterLines = simulation.disasterHistory.length > 0
+        ? simulation.disasterHistory.map((disaster, index) => {
+            return [
+                `${index + 1}. ${disaster.typeName} — Ano ${disaster.year}`,
+                `   Local aproximado no mapa: X ${disaster.x.toFixed(1)}, Y ${disaster.y.toFixed(1)}`,
+                `   Habitantes mortos: ${disaster.peopleKilled}`,
+                `   Habitantes feridos: ${disaster.peopleInjured}`,
+                `   Casas destruídas: ${disaster.housesDestroyed}`,
+                `   Armazéns destruídos: ${disaster.warehousesDestroyed}`,
+                `   Plantações destruídas: ${disaster.farmsDestroyed}`,
+                `   Cidades destruídas: ${disaster.citiesDestroyed}`,
+                `   Recursos naturais destruídos: ${disaster.resourcesDestroyed}`
+            ].join("\n");
+        })
+        : ["Nenhuma catástrofe ocorreu durante a simulação."];
+
+    const destroyedCities = simulation.cities.filter(
+        city => city.destroyed
     ).length;
 
     return [
@@ -235,11 +243,15 @@ export function generateFinalReport(simulation) {
         `Tamanho do mapa: ${map.label} (${simulation.width} x ${simulation.height})`,
         `População inicial: ${simulation.initialPopulationCount}`,
         `Limite populacional: ${simulation.settings.maximumPopulation}`,
+        `Limite de facções: ${simulation.settings.maximumFactions}`,
         `Proporção de gênero: ${genderNames[simulation.settings.genderRatio] || simulation.settings.genderRatio}`,
         `Dificuldade: ${difficultyNames[simulation.settings.difficulty] || simulation.settings.difficulty}`,
         `Reprodução: ${reproductionNames[simulation.settings.reproduction] || simulation.settings.reproduction}`,
-        `Recursos: ${resourceNames[simulation.settings.resources] || simulation.settings.resources}`,
+        `Recursos gerais: ${resourceNames[simulation.settings.resources] || simulation.settings.resources}`,
         `Fontes de água: ${simulation.settings.waterSources}`,
+        `Escassez de madeira: ${simulation.settings.woodScarcity}%`,
+        `Escassez de pedra: ${simulation.settings.stoneScarcity}%`,
+        `Catástrofes naturais: ${disasterNames[simulation.settings.disasters] || simulation.settings.disasters}`,
         "",
         "POPULAÇÃO",
         `População final: ${simulation.population.length}`,
@@ -254,6 +266,7 @@ export function generateFinalReport(simulation) {
         `Sede/desidratação: ${simulation.deathCauses.thirst}`,
         `Exaustão: ${simulation.deathCauses.exhaustion}`,
         `Outros problemas de saúde: ${simulation.deathCauses.health}`,
+        `Catástrofes naturais: ${simulation.deathCauses.disaster || 0}`,
         "",
         "GRUPOS E FACÇÕES",
         `Grupos criados: ${simulation.totalGroupsCreated}`,
@@ -261,6 +274,7 @@ export function generateFinalReport(simulation) {
         `Grupos que se tornaram facções: ${simulation.groupsPromotedToFaction}`,
         `Grupos ativos no final: ${activeGroups.length}`,
         `Facções ativas no final: ${activeFactions.length}`,
+        `Limite configurado de facções: ${simulation.settings.maximumFactions}`,
         `Habitantes em facções: ${factionPopulation}`,
         `Habitantes em grupos: ${groupPopulation}`,
         `Habitantes sem organização: ${unaffiliatedPopulation}`,
@@ -304,15 +318,30 @@ export function generateFinalReport(simulation) {
         "RECURSOS E CONSTRUÇÕES NO FINAL",
         `Capacidade de armazenamento comunitário de comida: ${communityStorageCapacity}`,
         `Armazéns comunitários: ${communityWarehouseCount}`,
-        `Total de armazéns construídos: ${simulation.warehouses.length}`,
+        `Total de armazéns construídos e ainda existentes: ${simulation.warehouses.length}`,
         `Árvores frutíferas plantadas: ${simulation.totalFruitTreesPlanted}`,
         `Árvores frutíferas existentes: ${simulation.fruitPlants.filter(item => item.alive).length}`,
         `Colheitas realizadas: ${simulation.totalFruitHarvested}`,
         `Agricultores no final: ${simulation.population.filter(person => person.profession === "Agricultor").length}`,
-        `Casas construídas: ${simulation.houses.length}`,
+        `Casas existentes: ${simulation.houses.length}`,
+        `Cidades destruídas: ${destroyedCities}`,
         `Árvores existentes: ${simulation.trees.filter(item => item.alive).length}`,
         `Arbustos existentes: ${simulation.bushes.filter(item => item.alive).length}`,
         `Rochas existentes: ${simulation.stones.filter(item => item.alive).length}`,
+        "",
+        "========== HISTÓRICO DE CATÁSTROFES ==========",
+        `Total de catástrofes: ${disasterStats.total || 0}`,
+        `Enchentes: ${disasterStats.floods || 0}`,
+        `Meteoros: ${disasterStats.meteors || 0}`,
+        `Habitantes mortos por catástrofes: ${disasterStats.peopleKilled || 0}`,
+        `Habitantes feridos por catástrofes: ${disasterStats.peopleInjured || 0}`,
+        `Casas destruídas: ${disasterStats.housesDestroyed || 0}`,
+        `Armazéns destruídos: ${disasterStats.warehousesDestroyed || 0}`,
+        `Plantações destruídas: ${disasterStats.farmsDestroyed || 0}`,
+        `Cidades destruídas: ${disasterStats.citiesDestroyed || 0}`,
+        `Recursos naturais destruídos: ${disasterStats.resourcesDestroyed || 0}`,
+        "",
+        ...disasterLines,
         "",
         "===================================================="
     ].join("\n");

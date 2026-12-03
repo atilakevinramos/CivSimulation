@@ -1,4 +1,3 @@
-
 import {
     drawTerrainCache as renderTerrainCache,
     drawWater as renderWater
@@ -35,26 +34,18 @@ export class WorldRenderer {
         this.ctx = canvas.getContext("2d");
         this.simulation = simulation;
 
-        // Limites de zoom.
         this.minZoom = 0.5;
         this.maxZoom = 6.0;
-
-        // Zoom inicial.
         this.zoom = 1;
 
-        // Posição da câmera.
         this.cameraX = 0;
         this.cameraY = 0;
 
-        // Controle de arraste.
         this.isDragging = false;
         this.lastPointerX = 0;
         this.lastPointerY = 0;
 
-        // Guarda o tamanho do último mundo configurado.
         this.lastWorldDimensions = "";
-
-        // Estado visual do ciclo dia e noite.
         this.dayNightState = null;
 
         this.canvas.style.cursor = "grab";
@@ -81,13 +72,11 @@ export class WorldRenderer {
 
         if (!width || !height) return 1;
 
-        // Referência: tamanho dos tiles no mapa pequeno.
         const referenceTileSize = Math.min(
             width / 60,
             height / 40
         );
 
-        // Tamanho dos tiles no mundo atual.
         const currentTileSize = Math.min(
             width / this.simulation.width,
             height / this.simulation.height
@@ -95,24 +84,18 @@ export class WorldRenderer {
 
         if (!currentTileSize) return 1;
 
-        // Zoom necessário para manter o tamanho visual
-        // dos personagens equivalente ao mapa pequeno.
         let recommendedZoom =
             referenceTileSize / currentTileSize;
 
-        // Ajustes adicionais para os mapas maiores.
-        // O mapa médio permanece exatamente como estava.
         if (
             this.simulation.width >= 180 ||
             this.simulation.height >= 150
         ) {
-            // Mapa enorme: 35% a mais de zoom.
             recommendedZoom *= 1.35;
         } else if (
             this.simulation.width >= 150 ||
             this.simulation.height >= 130
         ) {
-            // Mapa grande: 25% a mais de zoom.
             recommendedZoom *= 1.25;
         }
 
@@ -126,8 +109,6 @@ export class WorldRenderer {
         const dimensions =
             `${this.simulation.width}x${this.simulation.height}`;
 
-        // Só ajusta quando um novo mundo é criado
-        // ou quando suas dimensões mudam.
         if (dimensions === this.lastWorldDimensions) {
             return;
         }
@@ -136,7 +117,6 @@ export class WorldRenderer {
 
         this.zoom = this.getRecommendedZoom();
 
-        // Centraliza a câmera no novo mundo.
         this.cameraX = 0;
         this.cameraY = 0;
 
@@ -220,7 +200,6 @@ export class WorldRenderer {
         this.canvas.addEventListener("pointercancel", stopDragging);
         this.canvas.addEventListener("lostpointercapture", stopDragging);
 
-        // Dois cliques no mapa centralizam novamente a câmera.
         this.canvas.addEventListener("dblclick", () => {
             this.resetCamera();
         });
@@ -302,14 +281,12 @@ export class WorldRenderer {
 
         if (!width || !height) return;
 
-        // Ajusta o zoom automaticamente quando muda o mundo.
         this.updateZoomForWorld();
 
         this.ctx.clearRect(0, 0, width, height);
 
         this.ctx.save();
 
-        // Centraliza o zoom e aplica a movimentação da câmera.
         this.ctx.translate(
             width / 2 + this.cameraX,
             height / 2 + this.cameraY
@@ -322,17 +299,14 @@ export class WorldRenderer {
             -height / 2
         );
 
-        // Terreno.
         if (this.terrainCanvas.width > 0) {
             this.ctx.drawImage(this.terrainCanvas, 0, 0);
         }
 
         const layout = this.getMapLayout();
 
-        // RUAS DAS CIDADES.
         drawCityRoads(this, layout);
 
-        // Elementos do mundo.
         this.drawWater(layout);
         this.drawResources(layout);
         this.drawFruitPlants(layout);
@@ -340,13 +314,90 @@ export class WorldRenderer {
         this.drawWarehouses(layout);
         this.drawInhabitants(layout, interpolation);
 
-        // Ciclo dia e noite.
-        drawDayNight(this, layout);
+        // Efeitos temporários das catástrofes.
+        this.drawDisasterEffects(layout);
 
-        // Postes e iluminação local.
+        drawDayNight(this, layout);
         drawLampPosts(this, layout);
 
         this.ctx.restore();
+    }
+
+    // -----------------------------------------------------
+    // EFEITOS VISUAIS DAS CATÁSTROFES
+    // -----------------------------------------------------
+
+    drawDisasterEffects(layout) {
+        const effects = this.simulation.disasterEffects || [];
+
+        if (effects.length === 0) return;
+
+        const ctx = this.ctx;
+        const tileSize = layout.tileSize;
+
+        for (const effect of effects) {
+            const progress = Math.max(
+                0,
+                effect.remainingTicks / effect.totalTicks
+            );
+
+            const centerX =
+                layout.offsetX + effect.x * tileSize;
+
+            const centerY =
+                layout.offsetY + effect.y * tileSize;
+
+            const radius = effect.radius * tileSize;
+
+            const isMeteor = effect.type === "meteor";
+
+            ctx.save();
+
+            ctx.globalAlpha = Math.min(0.65, progress);
+
+            ctx.beginPath();
+            ctx.arc(
+                centerX,
+                centerY,
+                radius,
+                0,
+                Math.PI * 2
+            );
+
+            ctx.fillStyle = isMeteor
+                ? "#d65b35"
+                : "#55a9d1";
+
+            ctx.fill();
+
+            ctx.globalAlpha = Math.min(0.95, progress);
+
+            ctx.lineWidth = Math.max(2, tileSize * 0.12);
+
+            ctx.strokeStyle = isMeteor
+                ? "#ffb05c"
+                : "#b7ecff";
+
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(
+                centerX,
+                centerY,
+                radius * 0.55,
+                0,
+                Math.PI * 2
+            );
+
+            ctx.strokeStyle = isMeteor
+                ? "#ffe0a0"
+                : "#e1faff";
+
+            ctx.lineWidth = Math.max(1, tileSize * 0.07);
+            ctx.stroke();
+
+            ctx.restore();
+        }
     }
 
     // -----------------------------------------------------

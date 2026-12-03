@@ -1,4 +1,3 @@
-
 import { CONFIG, WORLD_SIZES } from "./data.js";
 import { Simulation } from "./simulation.js";
 import { WorldRenderer } from "./renderer.js";
@@ -54,14 +53,46 @@ const elements = {
 
     initialPopulation: document.getElementById("initial-population"),
     maximumPopulation: document.getElementById("maximum-population"),
+    maximumFactions: document.getElementById("maximum-factions"),
     genderRatio: document.getElementById("gender-ratio"),
     difficulty: document.getElementById("difficulty"),
     reproduction: document.getElementById("reproduction"),
     resources: document.getElementById("resources"),
     waterSources: document.getElementById("water-sources"),
 
+    woodScarcity: document.getElementById("wood-scarcity"),
+    stoneScarcity: document.getElementById("stone-scarcity"),
+    woodScarcityValue: document.getElementById("wood-scarcity-value"),
+    stoneScarcityValue: document.getElementById("stone-scarcity-value"),
+
+    disasters: document.getElementById("disasters"),
+
     log: document.getElementById("event-log")
 };
+
+// -----------------------------------------------------
+// CONTROLES DE ESCASSEZ
+// -----------------------------------------------------
+
+function updateScarcityLabels() {
+    elements.woodScarcityValue.textContent =
+        elements.woodScarcity.value;
+
+    elements.stoneScarcityValue.textContent =
+        elements.stoneScarcity.value;
+}
+
+elements.woodScarcity.addEventListener(
+    "input",
+    updateScarcityLabels
+);
+
+elements.stoneScarcity.addEventListener(
+    "input",
+    updateScarcityLabels
+);
+
+updateScarcityLabels();
 
 // -----------------------------------------------------
 // CONTROLES DE ZOOM
@@ -136,7 +167,6 @@ function createZoomControls() {
         zoomInButton.style.opacity = zoomInButton.disabled ? "0.4" : "1";
     }
 
-    // Permite atualizar o indicador quando o zoom automático mudar.
     renderer.updateZoomControls = updateZoomControls;
 
     zoomOutButton.addEventListener("click", () => {
@@ -163,7 +193,6 @@ function createZoomControls() {
 
     worldFrame.appendChild(container);
 
-    // Zoom pela rodinha do mouse.
     canvas.addEventListener("wheel", event => {
         event.preventDefault();
 
@@ -307,13 +336,18 @@ createFinalReportInterface();
 function readWorldSettings() {
     const initialPopulation = Number(elements.initialPopulation.value);
     const maximumPopulation = Number(elements.maximumPopulation.value);
+    const maximumFactions = Number(elements.maximumFactions.value);
+    const waterSources = Number(elements.waterSources.value);
+
+    const woodScarcity = Number(elements.woodScarcity.value);
+    const stoneScarcity = Number(elements.stoneScarcity.value);
 
     if (
         !Number.isInteger(initialPopulation) ||
         initialPopulation < 2 ||
-        initialPopulation > 100
+        initialPopulation > 300
     ) {
-        alert("A população inicial precisa ser um número entre 2 e 100.");
+        alert("A população inicial precisa ser um número entre 2 e 300.");
         elements.initialPopulation.focus();
         return null;
     }
@@ -321,9 +355,9 @@ function readWorldSettings() {
     if (
         !Number.isInteger(maximumPopulation) ||
         maximumPopulation < 2 ||
-        maximumPopulation > 100
+        maximumPopulation > 300
     ) {
-        alert("O limite populacional precisa ser um número entre 2 e 100.");
+        alert("O limite populacional precisa ser um número entre 2 e 300.");
         elements.maximumPopulation.focus();
         return null;
     }
@@ -334,14 +368,38 @@ function readWorldSettings() {
         return null;
     }
 
+    if (
+        !Number.isInteger(maximumFactions) ||
+        maximumFactions < 1 ||
+        maximumFactions > 5
+    ) {
+        alert("O limite de facções precisa ser um número entre 1 e 5.");
+        elements.maximumFactions.focus();
+        return null;
+    }
+
+    if (
+        !Number.isInteger(waterSources) ||
+        waterSources < 1 ||
+        waterSources > 10
+    ) {
+        alert("A quantidade de fontes de água precisa ficar entre 1 e 10.");
+        elements.waterSources.focus();
+        return null;
+    }
+
     return {
         initialPopulation,
         maximumPopulation,
+        maximumFactions,
         genderRatio: elements.genderRatio.value,
         difficulty: elements.difficulty.value,
         reproduction: elements.reproduction.value,
         resources: elements.resources.value,
-        waterSources: Number(elements.waterSources.value),
+        waterSources,
+        woodScarcity,
+        stoneScarcity,
+        disasters: elements.disasters.value,
         mapSize: elements.mapSize.value
     };
 }
@@ -470,7 +528,6 @@ function startSimulation() {
 
     simulation.reset(settings);
 
-    // Ajusta automaticamente o zoom conforme o tamanho do mundo.
     renderer.updateZoomForWorld();
 
     if (renderer.updateZoomControls) {
@@ -581,7 +638,6 @@ function showEndScreen() {
 function createNewWorld() {
     simulation.reset();
 
-    // Atualiza o zoom caso o novo mundo tenha dimensões diferentes.
     renderer.updateZoomForWorld();
 
     if (renderer.updateZoomControls) {

@@ -1,4 +1,3 @@
-
 export const WORLD_SIZES = [
     {
         id: "small",
@@ -31,7 +30,7 @@ export const CONFIG = {
         width: 60,
         height: 40,
         initialPopulation: 12,
-        maximumPopulation: 100,
+        maximumPopulation: 300,
         initialFood: 60,
         initialWood: 30,
         initialTrees: 190,
@@ -65,6 +64,7 @@ export const CONFIG = {
     },
 
     factions: {
+        maximumCount: 5,
         updateInterval: 3,
         groupMinimum: 3,
         factionMinimum: 4,
@@ -98,6 +98,12 @@ export const CONFIG = {
             "Tribo da Aurora",
             "Povo das Águas"
         ]
+    },
+
+    disasters: {
+        normalChancePerYear: 0.10,
+        frequentChancePerYear: 0.22,
+        effectDuration: 90
     },
 
     graphics: {
